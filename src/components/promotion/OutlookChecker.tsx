@@ -160,12 +160,12 @@ const OUTLOOK_RULES: Rule[] = [
         const totalKB = Math.round(
           base64Matches.reduce((sum, m) => sum + m.length, 0) / 1024
         );
-        return `${base64Matches.length} large base64 image(s) detected (~${totalKB}KB). Outlook may clip emails over 100KB.`;
+        return `${base64Matches.length} large uploaded image(s) found (~${totalKB}KB). They are sent inside the email, so it may be slow to send or load.`;
       }
       return null;
     },
     recommendation:
-      'Host images externally and use <img src="https://..."> instead of base64 embedding.',
+      'Use fewer or smaller images, or link to images hosted online.',
   },
   {
     id: 'semantic-tags',

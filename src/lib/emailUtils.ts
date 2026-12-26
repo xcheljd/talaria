@@ -276,6 +276,91 @@ export function resolvePromoSubject(
   );
 }
 
+/** Wrap base64 at 76 characters per line (RFC 2045). */
+function wrapBase64(data: string): string {
+  return (data.match(/.{1,76}/g) || []).join('\r\n');
+}
+
+interface InlineImage {
+  cid: string;
+  type: string;
+  filename: string;
+  base64: string;
+}
+
+/**
+ * Pull embedded `data:` images out of the HTML and point it at `cid:` parts
+ * instead. Outlook and Gmail don't show data: images; inline parts are what
+ * they expect. The same picture used twice is sent once.
+ */
+function extractInlineImages(html: string): {
+  html: string;
+  images: InlineImage[];
+} {
+  const images = new Map<string, InlineImage>();
+  const suffix = `${Date.now().toString(36)}${Math.random().toString(36).substring(2, 11)}`;
+  const rewritten = html.replace(
+    /(<img\b[^>]*?\ssrc=")data:(image\/[\w.+-]+);base64,([^"]+)"/gi,
+    (_match, before: string, type: string, base64: string) => {
+      const key = `${type},${base64}`;
+      let image = images.get(key);
+      if (!image) {
+        const n = images.size + 1;
+        const extension = type
+          .replace(/^image\//i, '')
+          .replace(/^jpeg$/i, 'jpg')
+          .replace(/\+.*$/, '');
+        image = {
+          cid: `image${n}.${suffix}@talaria.local`,
+          type,
+          filename: `image${n}.${extension}`,
+          base64,
+        };
+        images.set(key, image);
+      }
+      return `${before}cid:${image.cid}"`;
+    }
+  );
+  return { html: rewritten, images: [...images.values()] };
+}
+
+/**
+ * The HTML body as a MIME entity (headers + content), without the surrounding
+ * boundary. With uploaded images it becomes a multipart/related group holding
+ * the HTML and one inline part per image.
+ */
+function buildHtmlEntity(
+  htmlBody: string,
+  encoding: 'quoted-printable' | 'base64'
+): string {
+  const { html, images } = extractInlineImages(htmlBody);
+  const normalized = html.replace(/\r?\n/g, '\r\n');
+  const content =
+    encoding === 'base64'
+      ? wrapBase64(utf8ToBase64(normalized))
+      : encodeQuotedPrintable(normalized);
+  const htmlPart =
+    `Content-Type: text/html; charset="utf-8"\r\n` +
+    `Content-Transfer-Encoding: ${encoding}\r\n\r\n` +
+    `${content}\r\n\r\n`;
+  if (images.length === 0) return htmlPart;
+
+  const boundary = `_000_REL_${Date.now().toString(16)}_${Math.random().toString(36).substring(2, 11)}_`;
+  const imageParts = images.map(
+    (image) =>
+      `--${boundary}\r\n` +
+      `Content-Type: ${image.type}; name="${image.filename}"\r\n` +
+      `Content-Transfer-Encoding: base64\r\n` +
+      `Content-ID: <${image.cid}>\r\n` +
+      `Content-Disposition: inline; filename="${image.filename}"\r\n\r\n` +
+      `${wrapBase64(image.base64)}\r\n\r\n`
+  );
+  return (
+    `Content-Type: multipart/related; type="text/html"; boundary="${boundary}"\r\n\r\n` +
+    `--${boundary}\r\n${htmlPart}${imageParts.join('')}--${boundary}--\r\n\r\n`
+  );
+}
+
 // Core EML file generator for single-message with HTML + text parts and optional attachments
 export async function createEMLFile(
   _fromName: string,
@@ -316,9 +401,7 @@ export async function createEMLFile(
 
     // HTML part
     eml += `--${altBoundary}\r\n`;
-    eml += `Content-Type: text/html; charset="utf-8"\r\n`;
-    eml += `Content-Transfer-Encoding: quoted-printable\r\n\r\n`;
-    eml += `${encodeQuotedPrintable(htmlBody)}\r\n\r\n`;
+    eml += buildHtmlEntity(htmlBody, 'quoted-printable');
 
     // End alternative section
     eml += `--${altBoundary}--\r\n\r\n`;
@@ -355,9 +438,7 @@ export async function createEMLFile(
 
     // HTML part
     eml += `--${boundary}\r\n`;
-    eml += `Content-Type: text/html; charset="utf-8"\r\n`;
-    eml += `Content-Transfer-Encoding: quoted-printable\r\n\r\n`;
-    eml += `${encodeQuotedPrintable(htmlBody)}\r\n\r\n`;
+    eml += buildHtmlEntity(htmlBody, 'quoted-printable');
 
     eml += `--${boundary}--\r\n`;
   }
@@ -507,16 +588,9 @@ export function createBCCBatchEML(
   // RFC 2045 - MIME preamble
   emlContent += `This is a multi-part message in MIME format.\r\n\r\n`;
 
-  // HTML body part - base64 encoding
+  // HTML body part (plus any uploaded images)
   emlContent += `--${boundary}\r\n`;
-  emlContent += `Content-Type: text/html; charset=utf-8\r\n`;
-  emlContent += `Content-Transfer-Encoding: base64\r\n\r\n`;
-
-  const normalizedHtml = htmlBody.replace(/\r?\n/g, '\r\n');
-  const htmlBase64 = utf8ToBase64(normalizedHtml);
-  const htmlLines = htmlBase64.match(/.{1,76}/g) || [];
-  emlContent += htmlLines.join('\r\n');
-  emlContent += `\r\n\r\n`;
+  emlContent += buildHtmlEntity(htmlBody, 'base64');
 
   // Add PDF attachments
   if (pdfAttachments && pdfAttachments.length > 0) {
