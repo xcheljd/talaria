@@ -43,6 +43,7 @@ import {
 
 import { FONT_SIZES } from './extensions';
 import { ToolbarButton, ToolbarSeparator, ColorInput } from './toolbar';
+import { useFormatState } from './use-format-state';
 
 /**
  * Nearest scrollable ancestor of the editor — i.e. the builder column. Used as
@@ -60,6 +61,7 @@ export function getScrollBoundary(el: HTMLElement): HTMLElement | undefined {
 }
 
 export function NewsletterBubbleMenu({ editor }: { editor: Editor | null }) {
+  const format = useFormatState(editor);
   const [lastTextColor, setLastTextColor] = useState('#000000');
   const [lastHighlightColor, setLastHighlightColor] = useState('#fef08a');
   const [linkOpen, setLinkOpen] = useState(false);
@@ -116,9 +118,7 @@ export function NewsletterBubbleMenu({ editor }: { editor: Editor | null }) {
 
   if (!editor) return null;
 
-  const currentFontSize = editor.getAttributes('textStyle')?.fontSize
-    ? parseInt(editor.getAttributes('textStyle').fontSize)
-    : 14;
+  const currentFontSize = format.fontSize ? parseInt(format.fontSize) : 14;
 
   return (
     <BubbleMenu
@@ -171,8 +171,7 @@ export function NewsletterBubbleMenu({ editor }: { editor: Editor | null }) {
                 type="button"
                 className={cn(
                   'h-auto justify-start px-2 py-1 font-normal',
-                  editor.getAttributes('textStyle')?.fontSize === `${size}px` &&
-                    'bg-accent font-medium'
+                  format.fontSize === `${size}px` && 'bg-accent font-medium'
                 )}
                 onClick={() =>
                   editor.chain().focus().setFontSize(`${size}px`).run()
@@ -199,7 +198,7 @@ export function NewsletterBubbleMenu({ editor }: { editor: Editor | null }) {
       <ToolbarSeparator />
 
       <ToolbarButton
-        active={editor.isActive('bold')}
+        active={format.bold}
         onClick={() => editor.chain().focus().toggleBold().run()}
         label="Bold"
         shortcut="Ctrl+B"
@@ -207,7 +206,7 @@ export function NewsletterBubbleMenu({ editor }: { editor: Editor | null }) {
         <Bold className="size-3.5" />
       </ToolbarButton>
       <ToolbarButton
-        active={editor.isActive('italic')}
+        active={format.italic}
         onClick={() => editor.chain().focus().toggleItalic().run()}
         label="Italic"
         shortcut="Ctrl+I"
@@ -215,7 +214,7 @@ export function NewsletterBubbleMenu({ editor }: { editor: Editor | null }) {
         <Italic className="size-3.5" />
       </ToolbarButton>
       <ToolbarButton
-        active={editor.isActive('underline')}
+        active={format.underline}
         onClick={() => editor.chain().focus().toggleUnderline().run()}
         label="Underline"
         shortcut="Ctrl+U"
@@ -223,7 +222,7 @@ export function NewsletterBubbleMenu({ editor }: { editor: Editor | null }) {
         <UnderlineIcon className="size-3.5" />
       </ToolbarButton>
       <ToolbarButton
-        active={editor.isActive('strike')}
+        active={format.strike}
         onClick={() => editor.chain().focus().toggleStrike().run()}
         label="Strikethrough"
         shortcut="Ctrl+Shift+S"
@@ -251,7 +250,7 @@ export function NewsletterBubbleMenu({ editor }: { editor: Editor | null }) {
       <ToolbarSeparator />
 
       <ToolbarButton
-        active={editor.isActive({ textAlign: 'left' })}
+        active={format.align === 'left'}
         onClick={() => editor.chain().focus().setTextAlign('left').run()}
         label="Align left"
         shortcut="Ctrl+Shift+L"
@@ -259,7 +258,7 @@ export function NewsletterBubbleMenu({ editor }: { editor: Editor | null }) {
         <AlignLeft className="size-3.5" />
       </ToolbarButton>
       <ToolbarButton
-        active={editor.isActive({ textAlign: 'center' })}
+        active={format.align === 'center'}
         onClick={() => editor.chain().focus().setTextAlign('center').run()}
         label="Align center"
         shortcut="Ctrl+Shift+E"
@@ -267,7 +266,7 @@ export function NewsletterBubbleMenu({ editor }: { editor: Editor | null }) {
         <AlignCenter className="size-3.5" />
       </ToolbarButton>
       <ToolbarButton
-        active={editor.isActive({ textAlign: 'right' })}
+        active={format.align === 'right'}
         onClick={() => editor.chain().focus().setTextAlign('right').run()}
         label="Align right"
         shortcut="Ctrl+Shift+R"
@@ -278,7 +277,7 @@ export function NewsletterBubbleMenu({ editor }: { editor: Editor | null }) {
       <ToolbarSeparator />
 
       <ToolbarButton
-        active={editor.isActive('bulletList')}
+        active={format.bulletList}
         onClick={() => editor.chain().focus().toggleBulletList().run()}
         label="Bullet list"
         shortcut="Ctrl+Shift+8"
@@ -286,7 +285,7 @@ export function NewsletterBubbleMenu({ editor }: { editor: Editor | null }) {
         <List className="size-3.5" />
       </ToolbarButton>
       <ToolbarButton
-        active={editor.isActive('orderedList')}
+        active={format.orderedList}
         onClick={() => editor.chain().focus().toggleOrderedList().run()}
         label="Numbered list"
         shortcut="Ctrl+Shift+7"
@@ -300,7 +299,7 @@ export function NewsletterBubbleMenu({ editor }: { editor: Editor | null }) {
       <Popover open={linkOpen} onOpenChange={setLinkOpen}>
         <PopoverTrigger asChild>
           <ToolbarButton
-            active={editor.isActive('link')}
+            active={format.link}
             onClick={handleLinkClick}
             label="Add link"
             shortcut="Ctrl+K"

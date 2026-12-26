@@ -1,26 +1,25 @@
 # Talaria — Documentation
 
-Talaria is a campaign email & communication template generator for retail brands. It ships as a React web app and an optional Tauri desktop build.
+Talaria is a promotion email builder for retail brands. It ships as a React web app and an optional Tauri desktop build.
 
 ## Contents
 
 - **Screenshots** — Live app captures
 - **ARCHITECTURE-MAP.md** — Module-level architecture reference
 - **CHANGELOG.md** — Version history
-- **SIGNATURE-FORMAT.md** — Email signature structure
 - **UI-DECISIONS.md** — Deferred UI decisions log
 
 ## Screenshots
 
 ### Promotion Email Builder
 
-The main builder with collapsible editor cards, live preview, and bulk BCC export.
+The main builder with one editor card per section, live preview, and bulk BCC export.
 
 ![Promotion Builder](screenshots/promotion-builder.png)
 
 ### Profile & Settings
 
-Brand-agnostic profile configuration — company, store, employees, keywords, and preferences.
+Brand-agnostic profile configuration — company, store, keywords, saved sets, and preferences.
 
 ![Profile Settings](screenshots/profile-settings.png)
 

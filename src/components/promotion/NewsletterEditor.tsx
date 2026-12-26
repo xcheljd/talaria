@@ -177,10 +177,6 @@ export function NewsletterEditor() {
         }, 50);
       }, 150);
     },
-    // Force toolbar active state to update on cursor movement / selection changes
-    onSelectionUpdate: () => {
-      // This triggers a re-render so toolbar buttons reflect current cursor position
-    },
   });
 
   // Cleanup debounce timer on unmount

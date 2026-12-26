@@ -9,9 +9,8 @@ import {
   isValidEmail,
   parseEmailList,
   createEMLFile,
-  extractDateRangeFromHTML,
   formatDateRangeForFilename,
-  generateZipFilenameFromHTML,
+  batchFilenamePrefix,
   createBCCBatchEML,
   type PDFAttachment,
 } from '../src/lib/emailUtils';
@@ -30,6 +29,20 @@ describe('emailUtils', () => {
       expect(result).toContain('First');
       expect(result).toContain('Second');
       expect(result).toContain('\r\n');
+    });
+
+    it('leaves out the title and stylesheet of a full document', () => {
+      const html =
+        '<!DOCTYPE html><html><head><title>Tab title</title><style>@media { .x { color: red !important; } }</style></head><body>\n  <h1>Sale</h1>\n  <p>Now on</p></body></html>';
+      expect(extractPlainText(html)).toBe('Sale\r\n\r\nNow on\r\n');
+    });
+
+    it('keeps list items and table rows on their own lines', () => {
+      const html =
+        '<ul><li>One</li><li>Two</li></ul><table><tr><td>Mon</td><td>9-5</td></tr><tr><td>Tue</td><td>9-6</td></tr></table>';
+      expect(extractPlainText(html)).toBe(
+        'One\r\nTwo\r\nMon 9-5\r\nTue 9-6\r\n'
+      );
     });
 
     it('handles empty HTML', () => {
@@ -132,6 +145,53 @@ describe('emailUtils', () => {
   });
 
   describe('parseEmailList', () => {
+    it.each([
+      [
+        'Outlook names',
+        'John Smith <john@example.com>; Jane <jane@example.com>',
+        ['john@example.com', 'jane@example.com'],
+      ],
+      [
+        'last name first',
+        'Smith, John <john@example.com>; "Doe, Jane" <jane@example.com>',
+        ['john@example.com', 'jane@example.com'],
+      ],
+      [
+        'the address as its own name',
+        "'john@example.com' <john@example.com>",
+        ['john@example.com'],
+      ],
+      [
+        'mailto links',
+        'mailto:a@example.com, b@example.com<mailto:b@example.com>',
+        ['a@example.com', 'b@example.com'],
+      ],
+      [
+        'plain addresses mixed in on one line',
+        'a@example.com, John <b@example.com>, c@example.com',
+        ['a@example.com', 'b@example.com', 'c@example.com'],
+      ],
+    ])('reads %s', (_label, input, expected) => {
+      expect(parseEmailList(input)).toEqual(expected);
+    });
+
+    it('still reports a mistyped address that sits before a named one', () => {
+      expect(parseEmailList('johnexample.com, Jane <j@example.com>')).toEqual([
+        'johnexample.com',
+        'j@example.com',
+      ]);
+    });
+
+    it('stays fast on a very long list', () => {
+      const list = Array.from(
+        { length: 20000 },
+        (_, i) => `Person ${i} <p${i}@example.com>`
+      ).join(', ');
+      const start = performance.now();
+      expect(parseEmailList(list)).toHaveLength(20000);
+      expect(performance.now() - start).toBeLessThan(2000);
+    });
+
     it('parses comma-separated emails', () => {
       const result = parseEmailList('a@test.com, b@test.com');
       expect(result).toEqual(['a@test.com', 'b@test.com']);
@@ -182,27 +242,13 @@ describe('emailUtils', () => {
     });
 
     it('includes MIME headers', async () => {
-      const eml = await createEMLFile(
-        '',
-        '',
-        '',
-        '',
-        'Test',
-        '<p>Body</p>'
-      );
+      const eml = await createEMLFile('', '', '', '', 'Test', '<p>Body</p>');
       expect(eml).toContain('MIME-Version: 1.0');
       expect(eml).toContain('multipart/alternative');
     });
 
     it('marks as draft with X-Unsent', async () => {
-      const eml = await createEMLFile(
-        '',
-        '',
-        '',
-        '',
-        'Test',
-        '<p>Body</p>'
-      );
+      const eml = await createEMLFile('', '', '', '', 'Test', '<p>Body</p>');
       expect(eml).toContain('X-Unsent: 1');
     });
 
@@ -211,15 +257,9 @@ describe('emailUtils', () => {
         name: 'test.pdf',
         data: 'data:application/pdf;base64,SGVsbG8gV29ybGQ=',
       };
-      const eml = await createEMLFile(
-        '',
-        '',
-        '',
-        '',
-        'Test',
-        '<p>Body</p>',
-        [pdf]
-      );
+      const eml = await createEMLFile('', '', '', '', 'Test', '<p>Body</p>', [
+        pdf,
+      ]);
       expect(eml).toContain('multipart/mixed');
       expect(eml).toContain('application/pdf');
       expect(eml).toContain('test.pdf');
@@ -238,41 +278,11 @@ describe('emailUtils', () => {
     });
   });
 
-  describe('extractDateRangeFromHTML', () => {
-    it('extracts date range from HTML content with matching pattern', () => {
-      // The function searches for text BEFORE "While Supplies Last" then uses
-      // a regex that includes "While Supplies Last" as a terminator.
-      // The input must contain the full pattern including "While Supplies Last"
-      // after the searched-backward portion. We test with a longer string where
-      // the date appears within 200 chars before "While Supplies Last".
-      const text = 'Some header text. January 15 - January 22, 2025 • While Supplies Last';
-      const result = extractDateRangeFromHTML(text);
-      // Note: The original code extracts substring BEFORE "While Supplies Last"
-      // but the regex requires "While Supplies Last" at end, so this returns null
-      // This matches the original JS behavior (pre-existing code issue)
-      expect(result).toBeNull();
-    });
-
-    it('extracts date range when "While Supplies Last" appears in full HTML context', () => {
-      // Test with HTML that includes the full pattern the regex expects
-      const html = '<p>Sale Event</p><p>January 15, 2025 • While Supplies Last</p>';
-      const result = extractDateRangeFromHTML(html);
-      // Same issue: regex can't match because searchText excludes "While Supplies Last"
-      expect(result).toBeNull();
-    });
-
-    it('returns null for content without date range', () => {
-      expect(extractDateRangeFromHTML('<p>No dates here</p>')).toBeNull();
-    });
-
-    it('returns null for empty content', () => {
-      expect(extractDateRangeFromHTML('')).toBeNull();
-    });
-  });
-
   describe('formatDateRangeForFilename', () => {
     it('formats date range with month abbreviations', () => {
-      const result = formatDateRangeForFilename('January 15 - January 22, 2025');
+      const result = formatDateRangeForFilename(
+        'January 15 - January 22, 2025'
+      );
       expect(result).toBe('Jan15-Jan22.2025');
     });
 
@@ -281,23 +291,40 @@ describe('emailUtils', () => {
       expect(result).toBe('Mar1.2025');
     });
 
+    it.each([
+      ['March 4 - 10', 'Mar4-Mar10.2026'],
+      ['March 28 - April 2', 'Mar28-Apr2.2026'],
+      ['Saturday, March 4th', 'Mar4.2026'],
+      ['March 4', 'Mar4.2026'],
+    ])('reads the date picker format %s', (range, expected) => {
+      expect(formatDateRangeForFilename(range, '2026')).toBe(expected);
+    });
+
     it('returns empty for empty input', () => {
       expect(formatDateRangeForFilename('')).toBe('');
     });
   });
 
-  describe('generateZipFilenameFromHTML', () => {
-    it('generates filename with fallback date when date range cannot be extracted', () => {
-      // extractDateRangeFromHTML returns null due to substring/regex mismatch
-      // (pre-existing behavior from vanilla JS), so fallback date is used
-      const text = 'January 15 - January 22, 2025 • While Supplies Last';
-      const result = generateZipFilenameFromHTML(text);
-      expect(result).toMatch(/^promo-batch\.\d{4}-\d{2}-\d{2}\.zip$/);
+  describe('batchFilenamePrefix', () => {
+    const now = new Date(2026, 2, 1, 9, 5, 7);
+
+    it('carries the promo dates and the time of the export', () => {
+      expect(batchFilenamePrefix('March 4 - 10', '2026', now)).toBe(
+        'promo-batch.Mar4-Mar10.2026.20260301-090507'
+      );
     });
 
-    it('generates filename with fallback date', () => {
-      const result = generateZipFilenameFromHTML('no dates here');
-      expect(result).toMatch(/^promo-batch\.\d{4}-\d{2}-\d{2}\.zip$/);
+    it('differs between two exports of the same promo', () => {
+      const later = new Date(2026, 2, 1, 9, 5, 8);
+      expect(batchFilenamePrefix('March 4 - 10', '2026', now)).not.toBe(
+        batchFilenamePrefix('March 4 - 10', '2026', later)
+      );
+    });
+
+    it('still works without promo dates', () => {
+      expect(batchFilenamePrefix('', '', now)).toBe(
+        'promo-batch.20260301-090507'
+      );
     });
   });
 

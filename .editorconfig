@@ -14,6 +14,6 @@ indent_size = 2
 [*.md]
 trim_trailing_whitespace = false
 
-# Email templates and fixtures rely on CRLF per RFC 5322 (see docs/SIGNATURE-FORMAT.md)
+# Email templates and fixtures rely on CRLF per RFC 5322
 [*.{eml,emltpl}]
 end_of_line = crlf

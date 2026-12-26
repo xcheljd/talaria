@@ -7,6 +7,30 @@ const MAX_IMAGE_WIDTH = 600;
 const MAX_IMAGE_SIZE_KB = 200;
 
 /**
+ * JPEG, unless the image has transparent areas: JPEG has no transparency and
+ * would turn them black, so those stay PNG. If that PNG is too heavy for an
+ * email, fall back to JPEG on white.
+ */
+function encodeCanvas(
+  canvas: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D
+): string {
+  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  let transparent = false;
+  for (let i = 3; i < data.length && !transparent; i += 4) {
+    transparent = data[i] < 250;
+  }
+  if (transparent) {
+    const png = canvas.toDataURL('image/png');
+    if (png.length <= MAX_IMAGE_SIZE_KB * 1024) return png;
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  return canvas.toDataURL('image/jpeg', 0.8);
+}
+
+/**
  * Compress an image data URL using canvas resize.
  * Returns the compressed data URL and a warning if the image is still large.
  */
@@ -36,7 +60,7 @@ export function compressImage(
       }
 
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      const compressed = canvas.toDataURL('image/jpeg', 0.8);
+      const compressed = encodeCanvas(canvas, ctx);
 
       const sizeKB = Math.round(compressed.length / 1024);
       const warning =

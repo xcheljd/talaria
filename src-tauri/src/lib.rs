@@ -25,6 +25,9 @@ fn has_pdf_extension(path: &str) -> bool {
     path.to_lowercase().ends_with(".pdf")
 }
 
+// Commands that read, write or optimize whole files are `command(async)`: a
+// plain sync command runs on the main thread and freezes the window until done.
+
 /// Path to downloads-config.json, or None if the OS data dir can't be resolved.
 fn config_path(app: &tauri::AppHandle) -> Option<PathBuf> {
     app.path()
@@ -114,7 +117,7 @@ fn validate_readable_pdf(path: &str) -> Result<PathBuf, String> {
 /// `MAX_READ_BYTES`. This supports the drag-and-drop attach flow, where the
 /// user supplies the file location; it does not let the webview read non-PDF
 /// files or traverse via `..`/symlinks to a non-PDF target.
-#[tauri::command]
+#[tauri::command(async)]
 fn read_file_as_data_url(path: String) -> Result<String, String> {
     use base64::{engine::general_purpose::STANDARD, Engine};
 
@@ -189,7 +192,7 @@ async fn pick_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
 /// so a missing directory means a bad argument, not a first run. `filename` is
 /// app-supplied and therefore validated with `is_safe_filename` so it cannot
 /// escape `dir`. Returns the absolute path written.
-#[tauri::command]
+#[tauri::command(async)]
 fn save_file_to_path(dir: String, filename: String, data_base64: String) -> Result<String, String> {
     use base64::{engine::general_purpose::STANDARD, Engine};
 
@@ -249,7 +252,7 @@ fn write_base64_to_dir(dir: &Path, filename: &str, data_base64: &str) -> Result<
 /// it is created if missing: the user may have chosen it long ago and since
 /// deleted or moved it. `filename` is app-supplied and validated with
 /// `is_safe_filename`. Returns the absolute path written.
-#[tauri::command]
+#[tauri::command(async)]
 fn save_file_to_dir(
     app: tauri::AppHandle,
     filename: String,
@@ -330,7 +333,7 @@ async fn save_file_as(
 /// Default `false`; the communication-templates app leaves this off (post-strip,
 /// only ~1.5 points remain to pack). Exposed for library consumers and future
 /// product tiers that need the extra compression.
-#[tauri::command]
+#[tauri::command(async)]
 fn picamatl_optimize(
     data_url: String,
     strip_accessibility: bool,

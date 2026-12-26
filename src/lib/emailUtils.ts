@@ -16,55 +16,62 @@ export interface BCCBatchEMLResult {
   filename: string;
 }
 
-// Extract plain text from HTML for the text/plain part of EML
-export function extractPlainText(htmlBody: string): string {
-  const temp = document.createElement('div');
-  temp.innerHTML = htmlBody;
+/** Elements that start a new paragraph in the plain-text part. */
+const PARAGRAPH_TAGS = new Set([
+  'p',
+  'div',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'blockquote',
+  'pre',
+]);
+/** Elements that only start a new line, so lists and tables stay compact. */
+const LINE_TAGS = new Set(['br', 'li', 'tr']);
+const SKIPPED_TAGS = new Set(['style', 'script', 'title', 'head']);
 
+// Extract plain text from HTML for the text/plain part of EML. The input is
+// usually the whole email document, so the head and stylesheet are left out.
+export function extractPlainText(htmlBody: string): string {
+  const doc = new DOMParser().parseFromString(htmlBody, 'text/html');
   let plainText = '';
 
-  const processNode = (node: Node): void => {
-    if (node.nodeType === 3) {
-      // Text node
-      plainText += node.textContent || '';
-    } else if (node.nodeType === 1) {
-      // Element node
-      const tagName = (node as Element).tagName.toLowerCase();
-
-      // Add line breaks for block elements
-      if (
-        tagName === 'p' ||
-        tagName === 'div' ||
-        tagName === 'h1' ||
-        tagName === 'h2' ||
-        tagName === 'h3' ||
-        tagName === 'br'
-      ) {
-        if (plainText && !plainText.endsWith('\r\n')) {
-          plainText += '\r\n\r\n';
-        }
-      }
-
-      // Process child nodes
-      for (let i = 0; i < node.childNodes.length; i++) {
-        processNode(node.childNodes[i]);
-      }
-
-      // Add line breaks after block elements
-      if ((tagName === 'p' || tagName === 'div') && node.nextSibling) {
-        if (!plainText.endsWith('\r\n')) {
-          plainText += '\r\n';
-        }
-      }
-    }
+  // Breaks never stack: ask for a line end or a blank line, add what's missing.
+  const breakTo = (ending: string) => {
+    plainText = plainText.replace(/ +$/, '');
+    if (!plainText || plainText.endsWith(ending)) return;
+    plainText += plainText.endsWith('\r\n') ? '\r\n' : ending;
   };
 
-  processNode(temp);
+  const processNode = (node: Node): void => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      // Source indentation and line breaks aren't content in HTML.
+      const text = (node.textContent || '').replace(/[ \t\r\n]+/g, ' ');
+      const atStart = !plainText || /[ \n]$/.test(plainText);
+      plainText += atStart ? text.replace(/^ /, '') : text;
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const tag = (node as Element).tagName.toLowerCase();
+    if (SKIPPED_TAGS.has(tag)) return;
 
-  // Clean up excessive line breaks
-  plainText = plainText.replace(/\r\n\r\n\r\n+/g, '\r\n\r\n').trim() + '\r\n';
+    const isParagraph = PARAGRAPH_TAGS.has(tag);
+    if (isParagraph) breakTo('\r\n\r\n');
+    else if (LINE_TAGS.has(tag)) breakTo('\r\n');
 
-  return plainText;
+    node.childNodes.forEach(processNode);
+
+    if (isParagraph) breakTo('\r\n\r\n');
+    else if (tag === 'li' || tag === 'tr') breakTo('\r\n');
+    else if ((tag === 'td' || tag === 'th') && !/\s$/.test(plainText))
+      plainText += ' ';
+  };
+  processNode(doc.body);
+
+  return plainText.trim() + '\r\n';
 }
 
 // RFC 2045 §6.7 caps encoded lines at 76 chars; we wrap at 75 so the
@@ -212,13 +219,47 @@ export function isValidEmail(email: string): boolean {
   return re.test(String(email).toLowerCase());
 }
 
+/**
+ * Split pasted recipient text into lowercase address tokens, duplicates kept.
+ * Reads plain lists as well as what Outlook and other mail apps copy:
+ * `John Smith <john@example.com>; "Doe, Jane" <jane@example.com>`.
+ *
+ * A display name is dropped, but anything beside it that looks like an address
+ * (has an "@" or an inner dot) is kept, so a typo still shows up as invalid.
+ */
+export function tokenizeEmailList(list: string): string[] {
+  const tokens: string[] = [];
+  const split = (text: string) =>
+    text
+      .split(/[\s,;]+/)
+      .map((t) =>
+        t
+          .toLowerCase()
+          .replace(/^mailto:/, '')
+          .trim()
+      )
+      .filter(Boolean);
+
+  for (const segment of list.split(/[;\r\n]+/)) {
+    let end = 0;
+    for (const match of segment.matchAll(/<\s*([^<>\s]+)\s*>/g)) {
+      const address = match[1].toLowerCase().replace(/^mailto:/, '');
+      const before = segment.slice(end, match.index).replace(/"[^"]*"\s*$/, '');
+      for (const token of split(before)) {
+        const bare = token.replace(/^['"]+|['"]+$/g, '');
+        if (bare !== address && /@|\.\w/.test(bare)) tokens.push(bare);
+      }
+      tokens.push(address);
+      end = match.index + match[0].length;
+    }
+    tokens.push(...split(segment.slice(end)));
+  }
+  return tokens;
+}
+
 // Parse and normalize an email list string
 export function parseEmailList(list: string): string[] {
-  const emails = list
-    .split(/[\s,;\n]+/)
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-  return [...new Set(emails)];
+  return [...new Set(tokenizeEmailList(list))];
 }
 
 // Default fallback used when no subject line is selected and no promo title is set
@@ -324,29 +365,15 @@ export async function createEMLFile(
   return eml;
 }
 
-// Extract date range from HTML content
-export function extractDateRangeFromHTML(htmlContent: string): string | null {
-  if (!htmlContent) return null;
-
-  const whileSuppliesLastIndex = htmlContent.indexOf('While Supplies Last');
-  if (whileSuppliesLastIndex === -1) return null;
-
-  const searchStart = Math.max(0, whileSuppliesLastIndex - 200);
-  const searchText = htmlContent.substring(searchStart, whileSuppliesLastIndex);
-
-  const match = searchText.match(
-    /([A-Za-z]+\s+\d+(?:\s*-\s*[A-Za-z]+\s+\d+)?),\s*(\d{4})\s*•\s*While Supplies Last/
-  );
-
-  if (match) {
-    return `${match[1]}, ${match[2]}`;
-  }
-
-  return null;
-}
-
-// Format date range for filenames
-export function formatDateRangeForFilename(dateRangeText: string): string {
+/**
+ * Format a promo date range for filenames. Reads every format the date picker
+ * writes ("March 4", "March 4 - 10", "March 28 - April 2",
+ * "Saturday, March 4th"); the year may be passed separately.
+ */
+export function formatDateRangeForFilename(
+  dateRangeText: string,
+  promoYear = ''
+): string {
   if (!dateRangeText) return '';
 
   const monthMap: Record<string, string> = {
@@ -364,41 +391,45 @@ export function formatDateRangeForFilename(dateRangeText: string): string {
     December: 'Dec',
   };
 
-  const rangeMatch = dateRangeText.match(
-    /^([A-Za-z]+)\s+(\d+)(?:\s*-\s*([A-Za-z]+)\s+(\d+))?,?\s*(\d{4})$/
-  );
+  const rangeMatch = dateRangeText
+    .trim()
+    .match(
+      /^(?:[A-Za-z]+,\s*)?([A-Za-z]+)\s+(\d+)(?:st|nd|rd|th)?(?:\s*-\s*(?:([A-Za-z]+)\s+)?(\d+))?(?:,?\s*(\d{4}))?$/
+    );
 
   if (rangeMatch) {
-    const [, startMonth, startDay, endMonth, endDay, year] = rangeMatch;
-
-    const startMonthAbbrev = monthMap[startMonth] || startMonth.substring(0, 3);
-    const endMonthAbbrev = endMonth
-      ? monthMap[endMonth] || endMonth.substring(0, 3)
-      : startMonthAbbrev;
-
-    if (endMonth && endDay) {
-      return `${startMonthAbbrev}${startDay}-${endMonthAbbrev}${endDay}.${year}`;
-    } else {
-      return `${startMonthAbbrev}${startDay}.${year}`;
-    }
+    const [, startMonth, startDay, endMonth, endDay, textYear] = rangeMatch;
+    const abbrev = (month: string) => monthMap[month] || month.substring(0, 3);
+    const start = `${abbrev(startMonth)}${startDay}`;
+    const end = endDay ? `-${abbrev(endMonth || startMonth)}${endDay}` : '';
+    const year = textYear || promoYear.replace(/[^\d-]/g, '');
+    return `${start}${end}${year ? `.${year}` : ''}`;
   }
 
   return dateRangeText.replace(/[^a-zA-Z0-9]/g, '').substring(0, 20);
 }
 
-// Generate ZIP filename from HTML content
-export function generateZipFilenameFromHTML(htmlContent: string): string {
-  const dateRange = extractDateRangeFromHTML(htmlContent);
-
-  if (dateRange) {
-    const formattedRange = formatDateRangeForFilename(dateRange);
-    return `promo-batch.${formattedRange}.zip`;
-  } else {
-    const today = new Date();
-    const month = String(today.getMonth() + 1).padStart(2, '0');
-    const day = String(today.getDate()).padStart(2, '0');
-    return `promo-batch.${today.getFullYear()}-${month}-${day}.zip`;
-  }
+/**
+ * Shared name for every file of one bulk export: promo dates plus the time of
+ * the export. The time keeps a new export from overwriting an earlier one, and
+ * from mixing with its leftovers when it has fewer batches.
+ */
+export function batchFilenamePrefix(
+  dateRange: string,
+  promoYear: string,
+  now: Date = new Date()
+): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp =
+    `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}` +
+    `-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return [
+    'promo-batch',
+    formatDateRangeForFilename(dateRange, promoYear),
+    stamp,
+  ]
+    .filter(Boolean)
+    .join('.');
 }
 
 // Create BCC batch EML file for bulk email operations
@@ -408,7 +439,8 @@ export function createBCCBatchEML(
   recipients: string[],
   pdfAttachments: PDFAttachment[],
   format: 'eml' | 'emltpl',
-  batchNumber: number = 1
+  batchNumber: number = 1,
+  filenamePrefix: string = 'promo-batch'
 ): BCCBatchEMLResult {
   // RFC 5322 §3.4 - Validate email addresses in BCC recipients
   const validRecipients = recipients.filter((email) => {
@@ -528,6 +560,6 @@ export function createBCCBatchEML(
   return {
     format,
     data: new TextEncoder().encode(emlContent),
-    filename: `promo-batch-${paddedBatchNumber}.${format}`,
+    filename: `${filenamePrefix}-${paddedBatchNumber}.${format}`,
   };
 }

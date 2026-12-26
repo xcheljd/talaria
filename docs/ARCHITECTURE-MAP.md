@@ -18,13 +18,15 @@ which mounts `<App />` into `#root`.
 `src/main.tsx`:
 
 - Imports `index.css` (Tailwind v4 + design tokens).
-- Wraps `<App />` in `BrowserRouter` and renders into `#root`.
+- Renders `<App />` into `#root` inside `StrictMode` and an app-level
+  `<ErrorBoundary>`.
 
 `src/App.tsx`:
 
-- Composes the global providers (Theme, Profile, Sonner toaster).
+- Composes the global providers (Theme, Profile, Tooltip, Sonner toaster) and the
+  `BrowserRouter`.
 - Declares routes (see below).
-- Renders an `<ErrorBoundary>` around the route outlet.
+- Wraps each route in its own `<ErrorBoundary>`.
 
 ---
 
@@ -32,10 +34,10 @@ which mounts `<App />` into `#root`.
 
 Located in `src/contexts/`:
 
-| Provider          | File                                  | Purpose                                                                                                   |
-| ----------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `ThemeProvider`   | `src/contexts/ThemeProvider.tsx`      | Light/dark mode + palette selection. Reads/writes `theme`, `lightPalette`, `darkPalette` via `StorageKeys`. Applies `data-theme`, `data-light-palette`, `data-dark-palette` attributes to `<html>`. |
-| `ProfileProvider` | `src/contexts/ProfileProvider.tsx`    | User/store profile (employee name, store info, signature data). Reads/writes `userProfile`. Exposes the `useProfile()` hook and individual selector hooks (`useStorePhone`, `useEmployeeName`, etc.). |
+| Provider          | File                               | Purpose                                                                                                                                                                                                 |
+| ----------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ThemeProvider`   | `src/contexts/ThemeProvider.tsx`   | Light/dark mode + palette selection. Reads/writes `theme`, `lightPalette`, `darkPalette` via `StorageKeys`. Applies `data-theme`, `data-light-palette`, `data-dark-palette` attributes to `<html>`.     |
+| `ProfileProvider` | `src/contexts/ProfileProvider.tsx` | User/store profile (company, contact details, hours, keywords). Reads/writes `userProfile`. Exposes the `useProfile()` hook and individual selector hooks (`useCompanyName`, `useBrandKeywords`, etc.). |
 
 Both providers wrap the entire app in `App.tsx`.
 
@@ -48,8 +50,7 @@ level.
 
 React Router v7 (`react-router-dom`), declared in `App.tsx`. Routes:
 
-- `/` → `TemplatesPage` (landing — pick a template category; dev-only) or
-  redirects to `/promotion` in production builds
+- `/` → redirects to `/promotion`
 - `/settings` → `ProfileSettingsPage` (edit profile + app settings)
 - `/promotion` → `PromotionPage` (promotion email builder)
 - `/components` → `ComponentsShowcase` (shadcn component preview; route is
@@ -64,32 +65,15 @@ the header (logo, nav, theme toggle) and the route outlet.
 
 Located in `src/pages/`. Each page is the top-level container for one route.
 
-### `TemplatesPage.tsx`
-
-Lightweight chooser: cards linking to the template generator, the promotion
-builder, and the profile settings page.
-
-### `TemplateGeneratorPage.tsx`
-
-Main template-generation UI for short customer emails, phone scripts, text
-messages, etc.
-
-- Persists the last-selected template under `StorageKeys.selectedTemplate`.
-- Composes `<TemplateSelector>` (searchable combobox), `<TemplateFormFields>`
-  (dynamic form driven by `fieldConfig`), and `<OutputPanel>` (preview + EML
-  download).
-- Single-message EML downloads go through `saveBlob()` and honor the recommended
-  format (`.eml` or `.emltpl` based on OS).
-
 ### `PromotionPage.tsx`
 
 The largest page — full builder for the promotion email. Hosts a 2-column
 resizable layout (editor on the left, preview/tools on the right):
 
-- Editor column: collapsible cards for Basic Details, Discount Entries, Special
+- Editor column: the `IconToolbar` picks which card is shown — Basic Details, Discount Entries, Special
   Hours, How To Shop, Important Notes, Newsletter, Email Theme, PDF Attachments,
   Subject Line Generator, Version History, Accessibility/Outlook checkers, and
-  Bulk Email Tools.
+  Bulk Email Tools. Email Theme and the two checkers appear only in dev mode.
 - Preview column: live HTML preview (Desktop/Mobile widths, light/dark toggle),
   plus a download menu (single draft `.eml/.emltpl`, full HTML, bulk batches).
 - Drives `usePromotionStore` (Zustand) for all state.
@@ -98,15 +82,16 @@ resizable layout (editor on the left, preview/tools on the right):
 
 Form-based settings page:
 
-- React Hook Form + Zod (`profile-validation.ts`) validates employee name, job
-  title, store info, hours.
+- React Hook Form + Zod (`profile-validation.ts`) validates company name,
+  store contact details, and hours.
+- Keywords and Saved Sets sections.
 - Light/dark palette selectors (driven by `ThemeProvider`).
 - Download Folder picker (Tauri-only — picks the directory `saveBlob` writes to).
-- Export/Import profile JSON.
+- Export/Import profile JSON (saved sets included).
 
 ### `ProfilePage.tsx`
 
-Read-only view of the current profile with an edit link to `/profile/settings`.
+One-line re-export of `ProfileSettingsPage`, which serves `/settings`.
 
 ### `ComponentsShowcase.tsx`
 
@@ -122,12 +107,6 @@ level; promotion-specific ones live under `src/components/promotion/`.
 Top-level (`src/components/`):
 
 - `Layout.tsx` — global app shell (header, nav, theme toggle, route outlet).
-- `EmailPreview.tsx` — empty-state + plain-text-to-HTML preview for single
-  emails.
-- `OutputPanel.tsx` — preview/text tabs, copy, and download-EML for the
-  template generator.
-- `TemplateSelector.tsx` / `TemplateFormFields.tsx` — search-driven template
-  picker and dynamic form.
 - `ThemeToggle.tsx` — light/dark toggle wired to `ThemeProvider`.
 - `ErrorBoundary.tsx` — top-level React error boundary.
 - `ui/` — shadcn-generated primitives (Button, Card, Tabs, Toast, etc.). Do not
@@ -138,7 +117,7 @@ Promotion-specific (`src/components/promotion/`):
 
 - Editors: `BasicDetailsEditor`, `DiscountEntriesEditor`, `SpecialHoursEditor`,
   `FormattableItemEditor`, `NewsletterEditor`, `EmailThemeEditor`.
-- Layout: `CollapsibleCard`, `IconToolbar`, `SortableItem` (dnd-kit drag handle),
+- Layout: `IconToolbar`, `SortableItem` (dnd-kit drag handle),
   `PreviewColumn`/`PreviewToolbar` (preview pane split into focused modules).
 - Tools: `PDFAttachments`, `SubjectLineGenerator`, `BulkEmailTools`,
   `VersionHistory`, `OutlookChecker`, `AccessibilityChecker`.
@@ -160,6 +139,12 @@ UI flags.
 - Mounts an init effect that pulls saved state + IndexedDB PDFs back into the
   store on first render.
 
+### Smaller stores
+
+- `newsletter-store.ts` and `bulk-email-store.ts` — domain slices that mirror
+  their fields in `usePromotionStore`.
+- `saved-sets-store.ts` — named, reusable section content.
+
 ### Per-page local state
 
 Pages and components use `useState` / `useReducer` for transient state. Only
@@ -176,44 +161,25 @@ typing string literals at call sites.
 
 ## 7. Persistence
 
-| Surface       | Backend       | Key / store                                                               | Source of truth                                |
-| ------------- | ------------- | ------------------------------------------------------------------------- | ---------------------------------------------- |
-| User profile  | localStorage  | `userProfile`                                                             | `src/lib/profile.ts`                           |
-| Theme prefs   | localStorage  | `theme`, `lightPalette`, `darkPalette`                                    | `src/contexts/ThemeProvider.tsx`               |
-| Promo state   | localStorage  | `promotionBuilderState`                                                   | `src/stores/promotion-store.ts`                |
-| Versioned snapshots | localStorage | `promotionVersionHistory`                                              | `src/components/promotion/VersionHistory.tsx`  |
-| Bulk-email UI | localStorage  | `bulkEmail.downloadFormat`, `bulkEmail.batchSize`                         | `src/components/promotion/BulkEmailTools.tsx`  |
-| Saved palettes | localStorage | `emailPaletteSaved`                                                       | `src/components/promotion/EmailThemeEditor.tsx`|
-| Last template | localStorage  | `selectedTemplate`                                                        | `src/pages/TemplateGeneratorPage.tsx`          |
-| Download folder | Tauri config (only)         | `downloads-config.json` (read via `get_download_dir`)                     | `src-tauri/src/lib.rs`                         |
-| PDF blobs     | IndexedDB     | DB `Talaria`, store `promotionPDFs`                              | `src/lib/db.ts`                                |
-| Bulk recipients | IndexedDB   | DB `Talaria`, store `bulkEmailRecipients`                        | `src/lib/db.ts`                                |
+| Surface             | Backend             | Key / store                                           | Source of truth                                                   |
+| ------------------- | ------------------- | ----------------------------------------------------- | ----------------------------------------------------------------- |
+| User profile        | localStorage        | `userProfile`                                         | `src/lib/profile.ts`                                              |
+| Theme prefs         | localStorage        | `theme`, `lightPalette`, `darkPalette`                | `src/contexts/ThemeProvider.tsx`                                  |
+| Promo state         | localStorage        | `promotionBuilderState`                               | `src/stores/promotion-store.ts`                                   |
+| Versioned snapshots | localStorage        | `promotionVersionHistory`                             | `src/components/promotion/VersionHistory.tsx`                     |
+| Bulk-email UI       | localStorage        | `bulkEmail.downloadFormat`, `bulkEmail.batchSize`     | `src/components/promotion/BulkEmailTools.tsx`                     |
+| Saved palettes      | localStorage        | `emailPaletteSaved`                                   | `src/components/promotion/EmailThemeEditor.tsx`                   |
+| Saved sets          | localStorage        | `savedSets`, `loadedSets`                             | `src/stores/saved-sets-store.ts`, `src/lib/saved-sets-actions.ts` |
+| Download folder     | Tauri config (only) | `downloads-config.json` (read via `get_download_dir`) | `src-tauri/src/lib.rs`                                            |
+| PDF blobs           | IndexedDB           | DB `Talaria`, store `promotionPDFs`                   | `src/lib/db.ts`                                                   |
+| Bulk recipients     | IndexedDB           | DB `Talaria`, store `bulkEmailRecipients`             | `src/lib/db.ts`                                                   |
 
 The whole localStorage key surface is also enumerated in
 `src/lib/storage-keys.ts`.
 
 ---
 
-## 8. Template & Email Generation
-
-### `src/lib/templates.ts`
-
-Catalog of every template (customer emails, phone scripts, text messages, etc.):
-
-- `templates` — object keyed by template id, each with `fields`, `generate(data)`,
-  and metadata flags.
-- `fieldConfig` — per-field config (placeholder examples, required flags,
-  validation hints).
-- `templateHelp` — long-form help text shown next to the template picker.
-- Helpers: `sanitizeHTML`, `escapeAttr`, `sanitizeTemplateData`,
-  `convertTextToHTML` (plain-text body → HTML with signature).
-
-### `src/lib/signature.ts`
-
-Builds the employee email signature (plain text + HTML). Reads from the user
-profile via `extractSignatureData()` and uses
-`isIframePreviewDarkMode()` from `theme-utils` to switch preview colors when
-the host page is dark.
+## 8. Email Generation
 
 ### `src/lib/emailUtils.ts`
 
@@ -221,24 +187,21 @@ EML / MIME utilities:
 
 - `createEMLFile(...)` — single-message EML with multipart/alternative + optional
   PDF attachments.
-- `createBCCBatchEML(subject, html, recipients, pdfs, format, batchNumber)` —
-  bulk BCC drafts. `format` is required (`'eml' | 'emltpl'`); callers should
+- `createBCCBatchEML(...)` — bulk BCC drafts, one file per batch. `format` is required (`'eml' | 'emltpl'`); callers should
   derive it via `getRecommendedFormat()`.
-- `parseEmailList`, `isValidEmail`, `resolvePromoSubject`, `DEFAULT_PROMO_SUBJECT`.
-- Filename helpers: `extractDateRangeFromHTML`, `formatDateRangeForFilename`,
-  `generateZipFilenameFromHTML`.
+- `tokenizeEmailList` / `parseEmailList` (plain lists and Outlook-style
+  `Name <address>`), `isValidEmail`, `resolvePromoSubject`.
+- Filename helpers: `formatDateRangeForFilename`, `batchFilenamePrefix` (one
+  name per bulk export, so exports never overwrite each other).
 
 ### `src/lib/promotion-email-html.ts`
 
 Generates the promotion email's full HTML document from the store state.
-Includes the export-config builder and the import validator/normalizer used
-by the Version History card and the Export/Import buttons.
 
-### `src/lib/emailPreviewUtils.ts`
+### `src/lib/promotion-config.ts`
 
-Preview formatters used in the on-screen preview (NOT in the generated email
-itself): `plainTextToPreviewHTML`, `wrapHtmlForEmailPreview`. Uses
-`isIframePreviewDarkMode()` to swap preview colors.
+`buildExportConfig` / `validateImportConfig` for the Export/Import buttons, with
+the Zod schemas in `promotion-config-schema.ts`.
 
 ---
 
@@ -247,9 +210,7 @@ itself): `plainTextToPreviewHTML`, `wrapHtmlForEmailPreview`. Uses
 Located in `src/lib/`:
 
 - `storage-keys.ts` — typed registry of every localStorage key. **Always use this.**
-- `theme-utils.ts` — palette validation, CSS-injection helpers for the
-  preview, and `isIframePreviewDarkMode()` (shared dark-mode detector for
-  preview/signature renderers).
+- `theme-utils.ts` — palette lists, labels, and validation.
 - `ui-utils.ts` — small browser helpers: `prefersReducedMotion`,
   `getScrollBehavior`, `detectOS`, `getRecommendedFormat`. Use
   `getScrollBehavior()` for all programmatic scrolls.
@@ -261,8 +222,10 @@ Located in `src/lib/`:
 - `profile.ts` / `profile-validation.ts` — profile read/write + Zod schema.
 - `html-utils.ts` — HTML escaping and sanitization.
 - `newsletter-utils.ts` — newsletter card color/border resolvers.
-- `subject-line-generator.ts` — AI-style subject line generation + PDF data
-  helpers (`dataURLtoBlob`, `validatePDFFile`).
+- `subject-line-generator.ts` — rule-based subject line and preheader suggestions.
+- `pdf-utils.ts` — PDF validation, data-URL helpers, and the `picamatl.optimize`
+  wrapper.
+- `print-email.ts` — prints only the email from the app's own page.
 - `utils.ts` — `cn()` className helper (tailwind-merge wrapper).
 
 ---
@@ -299,16 +262,11 @@ Located in `src/lib/`:
 
 ## 11. How to Use This Map
 
-- **Adding a new template:** add to `templates`, `fieldConfig`, `templateHelp`
-  in `src/lib/templates.ts`. The form and preview will pick it up via the
-  generator page.
 - **Adding a new persisted setting:** add the key to `storage-keys.ts`, then
   read/write through `StorageKeys.<yourKey>` at the call site. Don't inline
   string literals.
 - **Adding a new download path:** route through `saveBlob()` so the desktop
   download-folder setting and browser fallback both work.
-- **Changing dark-mode handling in any preview/signature renderer:** use
-  `isIframePreviewDarkMode()` from `theme-utils.ts`.
 - **Changing promotion editor state:** add the field to `promotion-store.ts`
   (state, action, persistence). The auto-save effect will handle persistence
   if the field is included in `persistData`.

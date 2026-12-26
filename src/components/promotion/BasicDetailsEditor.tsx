@@ -134,7 +134,7 @@ function deriveYear(startDate: string, endDate: string): string {
 }
 
 /** Try to parse existing date range string back to start/end ISO dates */
-function parseDateRange(
+export function parseDateRange(
   dateRange: string,
   year: string
 ): { start: string; end: string } | null {
@@ -184,10 +184,15 @@ function parseDateRange(
     );
     if (startMonthIdx === -1 || endMonthIdx === -1) return null;
 
-    // Handle cross-year: if year is "2026-2027", split
+    // The stored year is the END date's (see deriveYear), so a range that runs
+    // from a later month into an earlier one started the year before. Older
+    // data may hold both years ("2026-2027").
     const yearParts = year.split('-').map((y) => parseInt(y.trim(), 10));
-    const startYear = yearParts[0] || new Date().getFullYear();
-    const endYear = yearParts.length > 1 ? yearParts[1] : startYear;
+    const firstYear = yearParts[0] || new Date().getFullYear();
+    const endYear = yearParts.length > 1 ? yearParts[1] : firstYear;
+    const crossesNewYear = startMonthIdx > endMonthIdx;
+    const startYear =
+      yearParts.length > 1 || !crossesNewYear ? firstYear : endYear - 1;
 
     const startDay = parseInt(diffMonth[2], 10);
     const endDay = parseInt(diffMonth[4], 10);
