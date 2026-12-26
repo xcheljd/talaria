@@ -11,6 +11,7 @@
  */
 
 import { Node, mergeAttributes } from '@tiptap/core';
+import { NodeSelection } from '@tiptap/pm/state';
 import { ReactNodeViewRenderer, NodeViewWrapper } from '@tiptap/react';
 import React, { useCallback, useRef, useState } from 'react';
 import {
@@ -553,11 +554,14 @@ export const ResizableImage = Node.create({
     return {
       setImage:
         (options: { src: string; alt?: string; title?: string }) =>
-        ({ commands }: { commands: any }) =>
-          commands.insertContent({
-            type: this.name,
-            attrs: options,
-          }),
+        ({ commands, state }: { commands: any; state: any }) => {
+          const image = { type: this.name, attrs: options };
+          // A freshly inserted image stays selected, so inserting over the
+          // selection would replace it with the next one. Add after it.
+          return state.selection instanceof NodeSelection
+            ? commands.insertContentAt(state.selection.to, image)
+            : commands.insertContent(image);
+        },
     } as any;
   },
 });

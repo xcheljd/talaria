@@ -2,7 +2,10 @@
  * What the user writes in the newsletter is what the customer receives.
  */
 import { describe, it, expect } from 'vitest';
+import { Editor } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
 
+import { ResizableImage } from '@/components/promotion/ResizableImage';
 import { sanitizeRichHTML } from '@/lib/html-utils';
 import { convertTipTapToInlineHTML } from '@/lib/promotion-email-html';
 
@@ -67,5 +70,34 @@ describe('newsletter content in the email', () => {
     );
     expect(html).toContain('<thead><tr><th style=');
     expect(html).not.toMatch(/<\/(img|hr|br)>/);
+  });
+});
+
+describe('inserting images', () => {
+  it('adds a second image after the first instead of replacing it', () => {
+    const editor = new Editor({
+      extensions: [StarterKit, ResizableImage],
+      content: '<p>start</p>',
+    });
+    // The same call the toolbar's Insert image makes, twice in a row.
+    const insert = (src: string) =>
+      (
+        editor.chain().focus() as unknown as {
+          setImage: (attrs: { src: string }) => { run: () => boolean };
+        }
+      )
+        .setImage({ src })
+        .run();
+    editor.commands.setTextSelection(6);
+    insert('https://a.example/1.png');
+    insert('https://a.example/2.png');
+    const srcs = [...editor.getHTML().matchAll(/src="([^"]+)"/g)].map(
+      (m) => m[1]
+    );
+    expect(srcs).toEqual([
+      'https://a.example/1.png',
+      'https://a.example/2.png',
+    ]);
+    editor.destroy();
   });
 });
