@@ -114,6 +114,29 @@ describe('ProfileSettingsPage', () => {
     });
   });
 
+  it('lists summary errors in page order, not the order fields were touched', async () => {
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    const field = (name: string) =>
+      container.querySelector<HTMLInputElement>(`[name="${name}"]`)!;
+
+    // Touch the fields bottom-up, leaving each one invalid.
+    await user.type(field('storeEmail'), 'a');
+    await user.clear(field('storeEmail'));
+    await user.type(field('companyName'), 'a');
+    await user.clear(field('companyName'));
+    await user.click(
+      screen.getByRole('button', { name: /^Save( Profile)?$/i })
+    );
+
+    const summary = await screen.findByText(
+      /Please complete all required fields/
+    );
+    expect(summary).toHaveTextContent(
+      'Company name is required, Phone must have 10 digits, Invalid email format'
+    );
+  });
+
   // Profile Pre-fill
 
   it('pre-fills form with saved profile data', () => {

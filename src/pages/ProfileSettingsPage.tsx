@@ -54,6 +54,10 @@ import {
   splitThemeFields,
 } from '@/components/profile/profile-form-utils';
 
+// Schema keys follow the form's field order. The resolver's error object
+// doesn't guarantee one, so the validation summary sorts by this.
+const PROFILE_FIELD_ORDER = profileFormSchema.keyof().options;
+
 // ─── Sidebar sections ─────────────────────────────────────────────────────────
 
 type SettingsSection = 'profile' | 'keywords' | 'savedSets' | 'preferences';
@@ -194,6 +198,9 @@ export function ProfileSettingsPage() {
   // ─── Validation Summary ───────────────────────────────────────────────────
 
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
+  // Read on every render: formState only notifies for fields that were read,
+  // so reading it inside the attemptedSubmit branch can miss the first errors.
+  const { errors } = form.formState;
 
   // ─── Render ───────────────────────────────────────────────────────────────
 
@@ -317,19 +324,19 @@ export function ProfileSettingsPage() {
                   </div>
 
                   {/* Validation Summary */}
-                  {attemptedSubmit &&
-                    Object.keys(form.formState.errors).length > 0 && (
-                      <Alert variant="destructive">
-                        <AlertCircle className="size-4" />
-                        <AlertDescription>
-                          Please complete all required fields:{' '}
-                          {Object.entries(form.formState.errors)
-                            .filter(([, error]) => error?.message)
-                            .map(([field, error]) => error.message || field)
-                            .join(', ')}
-                        </AlertDescription>
-                      </Alert>
-                    )}
+                  {attemptedSubmit && Object.keys(errors).length > 0 && (
+                    <Alert variant="destructive">
+                      <AlertCircle className="size-4" />
+                      <AlertDescription>
+                        Please complete all required fields:{' '}
+                        {PROFILE_FIELD_ORDER.map(
+                          (field) => errors[field]?.message
+                        )
+                          .filter(Boolean)
+                          .join(', ')}
+                      </AlertDescription>
+                    </Alert>
+                  )}
 
                   {/* Profile fields */}
                   {section === 'profile' && <ProfileFormSection form={form} />}
