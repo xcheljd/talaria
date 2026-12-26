@@ -63,8 +63,10 @@ import { compressImage } from './image-utils';
 import { EMOJI_LIST } from './emoji-data';
 import { FONT_SIZES } from './extensions';
 import { ToolbarButton, ToolbarSeparator, ColorInput } from './toolbar';
+import { useFormatState } from './use-format-state';
 
 export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
+  const format = useFormatState(editor);
   // Newsletter-domain fields (newsletterStyle + its setter, used for heading
   // alignment) read from the newsletter store (plan 022). emailPalette is the
   // palette domain and stays on the main store.
@@ -74,9 +76,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
       setNewsletterStyle: s.setNewsletterStyle,
     }))
   );
-  const currentFontSize = editor?.getAttributes('textStyle')?.fontSize
-    ? parseInt(editor.getAttributes('textStyle').fontSize)
-    : 14;
+  const currentFontSize = format.fontSize ? parseInt(format.fontSize) : 14;
   const emailPalette = usePromotionStore((s) => s.emailPalette);
   const store = { newsletterStyle, setNewsletterStyle, emailPalette };
 
@@ -191,7 +191,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
         onClick={() => editor?.chain().focus().undo().run()}
         label="Undo"
         shortcut="Ctrl+Z"
-        disabled={!editor?.can().undo()}
+        disabled={!format.canUndo}
       >
         <Undo2 className="size-3.5" />
       </ToolbarButton>
@@ -200,7 +200,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
         onClick={() => editor?.chain().focus().redo().run()}
         label="Redo"
         shortcut="Ctrl+Shift+Z"
-        disabled={!editor?.can().redo()}
+        disabled={!format.canRedo}
       >
         <Redo2 className="size-3.5" />
       </ToolbarButton>
@@ -209,7 +209,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
 
       {/* Bold */}
       <ToolbarButton
-        active={editor?.isActive('bold') || false}
+        active={format.bold}
         onClick={() => editor?.chain().focus().toggleBold().run()}
         label="Bold"
         shortcut="Ctrl+B"
@@ -219,7 +219,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
 
       {/* Italic */}
       <ToolbarButton
-        active={editor?.isActive('italic') || false}
+        active={format.italic}
         onClick={() => editor?.chain().focus().toggleItalic().run()}
         label="Italic"
         shortcut="Ctrl+I"
@@ -229,7 +229,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
 
       {/* Underline */}
       <ToolbarButton
-        active={editor?.isActive('underline') || false}
+        active={format.underline}
         onClick={() => editor?.chain().focus().toggleUnderline().run()}
         label="Underline"
         shortcut="Ctrl+U"
@@ -261,8 +261,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
                 type="button"
                 className={cn(
                   'h-auto justify-start px-2 py-1 font-normal',
-                  editor?.getAttributes('textStyle')?.fontSize ===
-                    `${size}px` && 'bg-accent font-medium'
+                  format.fontSize === `${size}px` && 'bg-accent font-medium'
                 )}
                 onClick={() =>
                   (editor as any)
@@ -316,7 +315,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
 
       {/* H2 */}
       <ToolbarButton
-        active={editor?.isActive('heading', { level: 2 }) || false}
+        active={format.heading2}
         onClick={() =>
           editor?.chain().focus().toggleHeading({ level: 2 }).run()
         }
@@ -328,7 +327,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
 
       {/* H3 */}
       <ToolbarButton
-        active={editor?.isActive('heading', { level: 3 }) || false}
+        active={format.heading3}
         onClick={() =>
           editor?.chain().focus().toggleHeading({ level: 3 }).run()
         }
@@ -342,7 +341,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
 
       {/* Bullet List */}
       <ToolbarButton
-        active={editor?.isActive('bulletList') || false}
+        active={format.bulletList}
         onClick={() => editor?.chain().focus().toggleBulletList().run()}
         label="Bullet list"
         shortcut="Ctrl+Shift+8"
@@ -352,7 +351,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
 
       {/* Numbered List */}
       <ToolbarButton
-        active={editor?.isActive('orderedList') || false}
+        active={format.orderedList}
         onClick={() => editor?.chain().focus().toggleOrderedList().run()}
         label="Numbered list"
         shortcut="Ctrl+Shift+7"
@@ -372,11 +371,11 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
             label="Text alignment"
             data-testid="text-align-menu"
           >
-            {editor?.isActive({ textAlign: 'center' }) ? (
+            {format.align === 'center' ? (
               <AlignCenter className="size-3.5" />
-            ) : editor?.isActive({ textAlign: 'right' }) ? (
+            ) : format.align === 'right' ? (
               <AlignRight className="size-3.5" />
-            ) : editor?.isActive({ textAlign: 'justify' }) ? (
+            ) : format.align === 'justify' ? (
               <AlignJustify className="size-3.5" />
             ) : (
               <AlignLeft className="size-3.5" />
@@ -389,7 +388,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
           align="start"
         >
           <ToolbarButton
-            active={editor?.isActive({ textAlign: 'left' }) || false}
+            active={format.align === 'left'}
             onClick={() => editor?.chain().focus().setTextAlign('left').run()}
             label="Align left"
             shortcut="Ctrl+Shift+L"
@@ -397,7 +396,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
             <AlignLeft className="size-3.5" />
           </ToolbarButton>
           <ToolbarButton
-            active={editor?.isActive({ textAlign: 'center' }) || false}
+            active={format.align === 'center'}
             onClick={() => editor?.chain().focus().setTextAlign('center').run()}
             label="Align center"
             shortcut="Ctrl+Shift+E"
@@ -405,7 +404,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
             <AlignCenter className="size-3.5" />
           </ToolbarButton>
           <ToolbarButton
-            active={editor?.isActive({ textAlign: 'right' }) || false}
+            active={format.align === 'right'}
             onClick={() => editor?.chain().focus().setTextAlign('right').run()}
             label="Align right"
             shortcut="Ctrl+Shift+R"
@@ -413,7 +412,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
             <AlignRight className="size-3.5" />
           </ToolbarButton>
           <ToolbarButton
-            active={editor?.isActive({ textAlign: 'justify' }) || false}
+            active={format.align === 'justify'}
             onClick={() =>
               editor?.chain().focus().setTextAlign('justify').run()
             }
@@ -429,12 +428,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
       <Popover>
         <PopoverTrigger asChild>
           <ToolbarButton
-            active={
-              editor?.isActive('strike') ||
-              editor?.isActive('blockquote') ||
-              editor?.isActive('codeBlock') ||
-              false
-            }
+            active={format.strike || format.blockquote || format.codeBlock}
             onClick={() => {}}
             label="More formatting"
             data-testid="more-formatting-menu"
@@ -449,7 +443,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
         >
           {/* Strikethrough */}
           <ToolbarButton
-            active={editor?.isActive('strike') || false}
+            active={format.strike}
             onClick={() => editor?.chain().focus().toggleStrike().run()}
             label="Strikethrough"
             shortcut="Ctrl+Shift+S"
@@ -459,7 +453,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
 
           {/* Blockquote (#5) */}
           <ToolbarButton
-            active={editor?.isActive('blockquote') || false}
+            active={format.blockquote}
             onClick={() => editor?.chain().focus().toggleBlockquote().run()}
             label="Blockquote"
             shortcut="Ctrl+Shift+B"
@@ -469,7 +463,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
 
           {/* Code Block (#4) */}
           <ToolbarButton
-            active={editor?.isActive('codeBlock') || false}
+            active={format.codeBlock}
             onClick={() => editor?.chain().focus().toggleCodeBlock().run()}
             label="Code block"
             shortcut="Ctrl+Alt+C"
@@ -496,7 +490,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
       <Popover open={linkPopoverOpen} onOpenChange={setLinkPopoverOpen}>
         <PopoverTrigger asChild>
           <ToolbarButton
-            active={editor?.isActive('link') || false}
+            active={format.link}
             onClick={handleLinkClick}
             label="Add link"
             shortcut="Ctrl+K"
@@ -545,10 +539,10 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
       </Popover>
 
       {/* Remove Link */}
-      {editor?.isActive('link') && (
+      {format.link && (
         <ToolbarButton
           active={false}
-          onClick={() => editor.chain().focus().unsetLink().run()}
+          onClick={() => editor?.chain().focus().unsetLink().run()}
           label="Remove link"
         >
           <Link2Off className="size-3.5" />
@@ -556,7 +550,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
       )}
 
       {/* Open Link in New Tab */}
-      {editor?.isActive('link') && (
+      {format.link && (
         <ToolbarButton
           active={false}
           onClick={() => {
@@ -573,7 +567,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
       <Popover open={imagePopoverOpen} onOpenChange={setImagePopoverOpen}>
         <PopoverTrigger asChild>
           <ToolbarButton
-            active={editor?.isActive('image') || false}
+            active={format.image}
             onClick={() => setImagePopoverOpen(true)}
             label="Insert image"
           >
@@ -642,11 +636,7 @@ export function NewsletterToolbar({ editor }: { editor: Editor | null }) {
       {/* Table (#2) */}
       <Popover>
         <PopoverTrigger asChild>
-          <ToolbarButton
-            active={editor?.isActive('table') || false}
-            onClick={() => {}}
-            label="Table"
-          >
+          <ToolbarButton active={format.table} onClick={() => {}} label="Table">
             <TableIcon className="size-3.5" />
           </ToolbarButton>
         </PopoverTrigger>
