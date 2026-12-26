@@ -28,10 +28,14 @@ export default defineConfig({
     },
   ],
 
+  // CI tests the built app, the same files that ship. Locally the dev server is
+  // quicker; run with CI=1 to test the build (stop `npm run dev` first).
   webServer: {
-    command: 'npm run dev',
+    command: process.env.CI
+      ? 'npm run build && npm run preview -- --port 5173 --strictPort'
+      : 'npm run dev',
     url: 'http://localhost:5173',
-    reuseExistingServer: true,
+    reuseExistingServer: !process.env.CI,
     timeout: 120000,
   },
 });

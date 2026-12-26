@@ -8,7 +8,10 @@ test.describe('Palette Attributes', () => {
       localStorage.setItem('lightPalette', 'nord');
     });
     await page.reload();
-    await expect(page.locator('html')).toHaveAttribute('data-light-palette', 'nord');
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-light-palette',
+      'nord'
+    );
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   });
 
@@ -19,32 +22,30 @@ test.describe('Palette Attributes', () => {
       localStorage.setItem('darkPalette', 'monokai');
     });
     await page.reload();
-    await expect(page.locator('html')).toHaveAttribute('data-dark-palette', 'monokai');
+    await expect(page.locator('html')).toHaveAttribute(
+      'data-dark-palette',
+      'monokai'
+    );
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   });
 
-  test('switches between palettes', async ({ page }) => {
+  test('each palette brings its own colors', async ({ page }) => {
     await page.goto('/index.html');
-
-    await page.evaluate(() => {
-      document.documentElement.setAttribute('data-theme', 'light');
-      document.documentElement.setAttribute('data-light-palette', 'github');
-    });
-
-    const firstPalette = await page
-      .locator('html')
-      .getAttribute('data-light-palette');
-    expect(firstPalette).toBe('github');
-
-    await page.evaluate(() => {
-      document.documentElement.setAttribute('data-light-palette', 'nord');
-    });
-
-    const secondPalette = await page
-      .locator('html')
-      .getAttribute('data-light-palette');
-    expect(secondPalette).toBe('nord');
-    expect(secondPalette).not.toBe(firstPalette);
+    const primary = async (palette) => {
+      await page.evaluate((name) => {
+        localStorage.setItem('theme', 'light');
+        localStorage.setItem('lightPalette', name);
+      }, palette);
+      await page.reload();
+      await expect(page.locator('html')).toHaveAttribute(
+        'data-light-palette',
+        palette
+      );
+      return page.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue('--primary')
+      );
+    };
+    expect(await primary('nord')).not.toBe(await primary('github'));
   });
 });
 

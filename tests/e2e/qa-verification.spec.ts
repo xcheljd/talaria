@@ -1,12 +1,13 @@
 /**
  * QA Verification — Talaria
- * Commit: 632837a
  *
- * Tests all 8 critical paths from the QA checklist.
+ * Tests all 8 critical paths from the QA checklist. Every step is required: if
+ * a control is missing or renamed the test must fail, so never guard a step
+ * with "if visible".
  * Run: npx playwright test tests/e2e/qa-verification.spec.ts --project=chromium --reporter=list
  */
 
-import { test, expect, Page, Locator } from '@playwright/test';
+import { test, expect, Download, Page } from '@playwright/test';
 
 const PROFILE = {
   storeName: 'Test Store',
@@ -40,36 +41,59 @@ async function expectPersisted(page: Page, needle: string) {
     .toBe(true);
 }
 
-/** Inverse of expectPersisted — asserts a value is no longer persisted. */
-async function expectNotPersisted(page: Page, needle: string) {
-  await expect
-    .poll(
-      () =>
-        page.evaluate(
-          (n) =>
-            (localStorage.getItem('promotionBuilderState') || '').includes(n),
-          needle
-        ),
-      { timeout: 10000 }
-    )
-    .toBe(false);
+/** The recipient list as stored in IndexedDB ('' when there is none). */
+function savedRecipients(page: Page): Promise<string> {
+  return page.evaluate(
+    () =>
+      new Promise<string>((resolve, reject) => {
+        const open = indexedDB.open('Talaria');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const all = open.result
+            .transaction('bulkEmailRecipients')
+            .objectStore('bulkEmailRecipients')
+            .getAll();
+          all.onerror = () => reject(all.error);
+          all.onsuccess = () => {
+            open.result.close();
+            resolve(all.result.map((r) => r.data).join('\n'));
+          };
+        };
+      })
+  );
 }
 
-/**
- * Tolerant visibility wait. locator.isVisible({timeout}) does NOT poll (the
- * timeout option is ignored), so conditional UI flows use this instead: it
- * polls for visibility and returns false instead of throwing, preserving the
- * old "sleep then check" tolerance without the fixed sleep.
- */
-async function isVisibleEventually(
-  locator: Locator,
-  timeout: number
-): Promise<boolean> {
-  return locator
-    .waitFor({ state: 'visible', timeout })
-    .then(() => true)
-    .catch(() => false);
+async function readDownload(download: Download): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of await download.createReadStream())
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  return Buffer.concat(chunks).toString('utf-8');
 }
+
+async function downloadDraft(page: Page): Promise<string> {
+  const button = page.locator('button:has-text("Download Email Draft")');
+  await expect(button).toBeEnabled({ timeout: 15000 });
+  const [download] = await Promise.all([
+    page.waitForEvent('download', { timeout: 25000 }),
+    button.click(),
+  ]);
+  expect(download.suggestedFilename()).toContain('.eml');
+  return readDownload(download);
+}
+
+/** Add one discount entry, so subject suggestions have content to work with. */
+async function addDiscount(page: Page, line: string) {
+  await clickToolbarIcon(page, 'discountEntriesCard');
+  const card = page.locator('[data-card-id="discountEntriesCard"]');
+  await card.locator('button:has-text("Add Entry")').click();
+  await card.getByRole('textbox', { name: /Promotion Line/ }).fill(line);
+}
+
+const toast = (page: Page, text: string | RegExp) =>
+  page.locator('[data-sonner-toast]').filter({ hasText: text });
+
+const preview = (page: Page) =>
+  page.frameLocator('iframe[title="Email Preview"]').locator('body');
 
 async function seedProfile(page: Page) {
   await page.goto(BASE);
@@ -104,13 +128,9 @@ async function goToPromotion(page: Page) {
 }
 
 async function fillBasics(page: Page) {
-  // Expand basic details card if needed
   const trigger = page.locator('[data-testid="promo-date-range-trigger"]');
-  if (!(await isVisibleEventually(trigger, 1000))) {
-    await page.locator('[data-testid="toolbar-icon-basicDetailsCard"]').click();
-    // Expanding the card is async — wait for the field to appear before filling.
-    await expect(trigger).toBeVisible({ timeout: 5000 });
-  }
+  await clickToolbarIcon(page, 'basicDetailsCard');
+  await expect(trigger).toBeVisible({ timeout: 5000 });
   // Date range is a shadcn Calendar popover: page to June 2026, click 15 → 30.
   await trigger.first().click();
   const day = (label: RegExp) =>
@@ -134,9 +154,8 @@ async function fillBasics(page: Page) {
 
 async function clickToolbarIcon(page: Page, cardId: string) {
   // The toolbar is a selector: clicking an icon shows that tool's card as the
-  // single card in the left column. Callers assert the resulting card state
-  // (expect(...).toBeVisible / isVisibleEventually), which polls — no fixed
-  // wait needed here.
+  // single card in the left column. Callers assert the resulting card state,
+  // which polls — no fixed wait needed here.
   await page.locator(`[data-testid="toolbar-icon-${cardId}"]`).click();
 }
 
@@ -195,9 +214,7 @@ test.describe('QA Item 1 — Layout switching', () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await expect(page.locator('[data-testid="desktop-layout"]')).toBeVisible();
 
-    if (errors.length > 0) {
-      console.warn(`[NOTE] Console errors during resize: ${errors.join('; ')}`);
-    }
+    expect(errors).toEqual([]);
   });
 
   test('icon toolbar works — clicking an icon shows that tool card', async ({
@@ -249,73 +266,26 @@ test.describe('QA Item 2 — Auto-save completeness', () => {
   });
 
   test('preheader text persists across reload', async ({ page }) => {
-    // Need subject lines generated first (preheader input only renders after generation)
-    await fillBasics(page);
-
-    // Add a discount entry so subject generation works
-    await clickToolbarIcon(page, 'discountEntriesCard');
-    const addEntry = page.locator(
-      '[data-card-id="discountEntriesCard"] button:has-text("Add Entry")'
-    );
-    if (await isVisibleEventually(addEntry, 5000)) {
-      await addEntry.click();
-      // Type a line in the first entry
-      const lineInput = page
-        .locator(
-          '[data-card-id="discountEntriesCard"] input[placeholder*="line" i], [data-card-id="discountEntriesCard"] input'
-        )
-        .first();
-      if (await isVisibleEventually(lineInput, 5000)) {
-        await lineInput.fill('50% off watches');
-      }
-    }
-
-    // Open subject card and generate subject lines
     await clickToolbarIcon(page, 'subjectCard');
-    const genBtn = page.locator('button:has-text("Generate Subject Lines")');
-    if (await isVisibleEventually(genBtn, 10000)) {
-      await genBtn.click();
-    }
-
     const preheader = page.locator('#preheader-input');
-    if (await isVisibleEventually(preheader, 15000)) {
-      await preheader.fill('Limited time offer - shop now!');
-      // Debounced auto-save must flush before reload — poll the persisted state.
-      await expectPersisted(page, 'Limited time offer - shop now!');
+    await preheader.fill('Limited time offer - shop now!');
+    // Debounced auto-save must flush before reload — poll the persisted state.
+    await expectPersisted(page, 'Limited time offer - shop now!');
 
-      await page.reload();
-      await page.waitForSelector('[data-testid="icon-toolbar"]', {
-        timeout: 15000,
-      });
-      await clickToolbarIcon(page, 'subjectCard');
-      // Preheader should persist
-      const preheaderAfter = page.locator('#preheader-input');
-      if (await isVisibleEventually(preheaderAfter, 10000)) {
-        await expect(preheaderAfter).toHaveValue(
-          'Limited time offer - shop now!'
-        );
-      }
-    }
+    await page.reload();
+    await clickToolbarIcon(page, 'subjectCard');
+    await expect(preheader).toHaveValue('Limited time offer - shop now!');
   });
 
   test('email theme color persists across reload', async ({ page }) => {
     await clickToolbarIcon(page, 'emailThemeCard');
-    const visiblePicker = page.locator('[data-testid="theme-picker-headerBg"]');
-    if (await isVisibleEventually(visiblePicker, 5000)) {
-      await visiblePicker.fill('#447799');
-      // Debounced auto-save must flush before reload — poll the persisted state.
-      await expectPersisted(page, '#447799');
+    const picker = page.locator('[data-testid="theme-picker-footerBg"]');
+    await picker.fill('#447799');
+    await expectPersisted(page, '#447799');
 
-      await page.reload();
-      await page.waitForSelector('[data-testid="icon-toolbar"]', {
-        timeout: 15000,
-      });
-      await clickToolbarIcon(page, 'emailThemeCard');
-      const after = page.locator('[data-testid="theme-picker-headerBg"]');
-      if (await isVisibleEventually(after, 10000)) {
-        await expect(after).toHaveValue('#447799');
-      }
-    }
+    await page.reload();
+    await clickToolbarIcon(page, 'emailThemeCard');
+    await expect(picker).toHaveValue('#447799');
   });
 });
 
@@ -335,23 +305,9 @@ test.describe('QA Item 3 — Bulk email generation', () => {
   test('Generate without opening Bulk Email Tools shows "Add recipient" toast', async ({
     page,
   }) => {
-    // Click Generate Email Batches directly — no recipients entered
-    const genBtn = page.locator('button:has-text("Generate Email Batches")');
-    await genBtn.click();
-
-    // Sonner toast renders an <ol> with data-sonner-toaster attribute
-    // Check for any visible toast element (polls instead of a fixed sleep)
-    const toasts = page.locator(
-      '[data-sonner-toaster] li, .toaster li, [role="status"][aria-live]'
-    );
-    const hasToast = await isVisibleEventually(toasts.first(), 10000);
-
-    // At minimum, no crash - if no toast DOM found, log for manual investigation
-    if (!hasToast) {
-      console.warn(
-        '[NOTE] Sonner toast not detected in DOM — manual verification needed'
-      );
-    }
+    await page.locator('button:has-text("Generate Email Batches")').click();
+    await page.locator('button:has-text("Generate Anyway")').click();
+    await expect(toast(page, 'Add recipient emails')).toBeVisible();
   });
 
   test('bulk email counts and badges correct with mixed valid/invalid', async ({
@@ -359,74 +315,61 @@ test.describe('QA Item 3 — Bulk email generation', () => {
   }) => {
     await clickToolbarIcon(page, 'bulkEmailCard');
     const card = page.locator('[data-card-id="bulkEmailCard"]');
-    const textarea = card.locator('textarea');
-    if (await isVisibleEventually(textarea, 5000)) {
-      await textarea.fill(
+    await card
+      .locator('textarea')
+      .fill(
         'good1@test.com\ngood2@test.com\ngood3@test.com\ngood4@test.com\ngood5@test.com\nbademail\nnotan@email'
       );
-    }
-    // The card should show validation counts — poll until they settle
-    await expect
-      .poll(() => card.textContent(), { timeout: 10000 })
-      .toContain('5');
+    await expect(card.getByText('5 valid', { exact: true })).toBeVisible();
+    await expect(card.getByText('2 invalid', { exact: true })).toBeVisible();
+    await expect(card.getByText('Total: 7', { exact: true })).toBeVisible();
   });
 
-  test('recipients deleted via select-all+delete stay deleted after reload', async ({
+  test('recipients survive a reload, and stay deleted once deleted', async ({
     page,
   }) => {
     await clickToolbarIcon(page, 'bulkEmailCard');
-    const card = page.locator('[data-card-id="bulkEmailCard"]');
-    const ta = card.locator('textarea');
-    if (!(await isVisibleEventually(ta, 5000))) return;
-
+    const ta = page.locator('[data-card-id="bulkEmailCard"] textarea');
     await ta.fill('good1@test.com\ngood2@test.com');
+    await expect.poll(() => savedRecipients(page)).toContain('good2@test.com');
 
-    // Select all and backspace. Use ControlOrMeta so select-all works on both
-    // macOS (Cmd+A) and the Linux CI runners (Ctrl+A) — a bare Meta+a is a
-    // no-op on Linux, leaving text behind and failing the post-reload assertion.
+    await page.reload();
+    await clickToolbarIcon(page, 'bulkEmailCard');
+    await expect(ta).toHaveValue('good1@test.com\ngood2@test.com');
+
+    // ControlOrMeta: select-all is Cmd+A on macOS and Ctrl+A on Linux CI.
     await ta.click();
     await page.keyboard.press('ControlOrMeta+a');
     await page.keyboard.press('Backspace');
-    // The debounced auto-save must flush the emptied recipient list before the
-    // reload below — poll the persisted state instead of sleeping.
-    await expectNotPersisted(page, 'good1@test.com');
+    await expect.poll(() => savedRecipients(page)).toBe('');
 
     await page.reload();
-    await page.waitForSelector('[data-testid="icon-toolbar"]', {
-      timeout: 15000,
-    });
     await clickToolbarIcon(page, 'bulkEmailCard');
-
-    const taAfter = card.locator('textarea');
-    if (await isVisibleEventually(taAfter, 5000)) {
-      const val = await taAfter.inputValue();
-      expect(val).toBe('');
-    }
+    await expect(ta).toBeVisible();
+    // The list loads from IndexedDB just after the page does.
+    await page.waitForTimeout(1000);
+    await expect(ta).toHaveValue('');
   });
 
-  test('double-click Generate Anyway only runs once (no crash, no duplicate downloads)', async ({
-    page,
-  }) => {
+  test('double-click Generate Anyway only runs once', async ({ page }) => {
+    const downloads: Download[] = [];
+    page.on('download', (d) => downloads.push(d));
     await clickToolbarIcon(page, 'bulkEmailCard');
-    const card = page.locator('[data-card-id="bulkEmailCard"]');
-    const ta = card.locator('textarea');
-    if (await isVisibleEventually(ta, 5000)) {
-      await ta.fill('good1@test.com\ngood2@test.com');
-    }
+    await page
+      .locator('[data-card-id="bulkEmailCard"] textarea')
+      .fill('good1@test.com\ngood2@test.com');
+    await page.locator('button:has-text("Generate Email Batches")').click();
+    await page
+      .locator('button:has-text("Generate Anyway")')
+      .click({ clickCount: 2 });
 
-    const genBtn = page.locator('button:has-text("Generate Email Batches")');
-    await genBtn.click();
-
-    // If warning dialog appears, rapid double-click Generate Anyway
-    const anywayBtn = page.locator('button:has-text("Generate Anyway")');
-    if (await isVisibleEventually(anywayBtn, 5000)) {
-      await anywayBtn.click({ clickCount: 2 });
-      // Batch generation is async with no observable completion state asserted
-      // here ("no crash is success") — keep a bounded wait so a crash has time
-      // to surface. This is the suite's only remaining fixed wait.
-      await page.waitForTimeout(3000);
-    }
-    // No crash is success
+    await expect.poll(() => downloads.length, { timeout: 15000 }).toBe(1);
+    // Give a second run time to show up before counting again.
+    await page.waitForTimeout(2000);
+    expect(downloads).toHaveLength(1);
+    const eml = await readDownload(downloads[0]);
+    expect(eml).toContain('good1@test.com');
+    expect(eml).toContain('good2@test.com');
   });
 });
 
@@ -446,26 +389,7 @@ test.describe('QA Item 4 — Single email draft download', () => {
   test('Download Email Draft → valid EML with QP wrapping and multipart structure', async ({
     page,
   }) => {
-    // Preview/draft readiness: the download button is the observable gate.
-    await expect(
-      page.locator('button:has-text("Download Email Draft")')
-    ).toBeEnabled({ timeout: 15000 });
-
-    const downloadPromise = page.waitForEvent('download', { timeout: 25000 });
-    await page.locator('button:has-text("Download Email Draft")').click();
-    const download = await downloadPromise.catch(() => null);
-
-    expect(download).toBeTruthy();
-    if (!download) return;
-
-    const filename = download.suggestedFilename();
-    expect(filename).toContain('.eml');
-
-    const content = await download.createReadStream();
-    const chunks: Buffer[] = [];
-    for await (const chunk of content)
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-    const eml = Buffer.concat(chunks).toString('utf-8');
+    const eml = await downloadDraft(page);
 
     // Structural checks — single drafts are MIME messages, not delivery-ready emails
     expect(eml).toContain('MIME-Version: 1.0');
@@ -474,79 +398,28 @@ test.describe('QA Item 4 — Single email draft download', () => {
     // HTML part is present
     expect(eml).toContain('Content-Type: text/html');
 
-    // QP line-length check: no raw line in QP parts exceeds 78 chars without soft break
-    const lines = eml.split('\n');
-    let qpViolations = 0;
-    let inQpSection = false;
-    for (const line of lines) {
-      // Track when we enter/exit QP sections
-      if (line.startsWith('Content-Transfer-Encoding: quoted-printable')) {
-        inQpSection = true;
-        continue;
-      }
-      if (
-        (line.startsWith('--') || line.startsWith('Content-Type:')) &&
-        inQpSection
-      ) {
-        inQpSection = false;
-        continue;
-      }
-      if (inQpSection && line.length > 78 && !line.endsWith('=')) {
-        qpViolations++;
-      }
-    }
-    if (qpViolations > 0) {
-      console.warn(
-        `[NOTE] ${qpViolations} QP lines exceed 78 chars without soft break`
-      );
-    }
+    // Encoded lines may be at most 76 characters (RFC 2045)
+    const tooLong = eml
+      .split('\r\n')
+      .filter((line) => line.length > 76 && !line.startsWith('Content-Type:'));
+    expect(tooLong).toEqual([]);
   });
 
   test('non-ASCII subject → RFC 2047 encoded-words, each ≤75 chars', async ({
     page,
   }) => {
-    // Add a discount entry so subject generation has content to work with
-    await clickToolbarIcon(page, 'discountEntriesCard');
-    const addEntry = page.locator(
-      '[data-card-id="discountEntriesCard"] button:has-text("Add Entry")'
-    );
-    if (await isVisibleEventually(addEntry, 5000)) {
-      await addEntry.click();
-    }
-
-    // Open subject card and generate subject lines
+    const subject = "Vente d'été — économisez";
     await clickToolbarIcon(page, 'subjectCard');
+    await page.locator('#selected-subject-input').fill(subject);
+    await expectPersisted(page, subject);
 
-    const genBtn = page.locator('button:has-text("Generate Subject Lines")');
-    if (await isVisibleEventually(genBtn, 10000)) {
-      await genBtn.click();
-    }
-
-    // Now set a non-ASCII subject
-    const subjectInput = page.locator('#selected-subject-input');
-    if (await isVisibleEventually(subjectInput, 15000)) {
-      await subjectInput.fill("Vente d'été — économisez");
-      // Auto-save must flush before the download reads state — poll persistence.
-      await expectPersisted(page, "Vente d'été — économisez");
-    }
-
-    const downloadPromise = page.waitForEvent('download', { timeout: 25000 });
-    await page.locator('button:has-text("Download Email Draft")').click();
-    const download = await downloadPromise.catch(() => null);
-
-    if (download) {
-      const content = await download.createReadStream();
-      const chunks: Buffer[] = [];
-      for await (const chunk of content)
-        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-      const eml = Buffer.concat(chunks).toString('utf-8');
-
-      const subjectHeader = eml
-        .split('\n')
-        .find((l) => l.startsWith('Subject:'));
-      if (subjectHeader) {
-        expect(subjectHeader).toMatch(/=\?[Uu][Tt][Ff]-8\?[BQbq]\?/);
-      }
+    const eml = await downloadDraft(page);
+    // The header may be folded over several lines.
+    const header = /^Subject: (.*(?:\r\n[ \t].*)*)/m.exec(eml)![1];
+    const words = header.split(/\s+/);
+    for (const word of words) {
+      expect(word).toMatch(/^=\?utf-8\?[BQ]\?[^?]*\?=$/i);
+      expect(word.length).toBeLessThanOrEqual(75);
     }
   });
 });
@@ -577,14 +450,13 @@ test.describe('QA Item 5 — Import/export config', () => {
         .click(),
     ]);
 
-    expect(download).toBeTruthy();
-    const stream = await download.createReadStream();
-    const chunks: Buffer[] = [];
-    for await (const chunk of stream)
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-    const exportedJson = Buffer.concat(chunks).toString('utf-8');
+    const exportedJson = await readDownload(download);
     const exported = JSON.parse(exportedJson);
     expect(exported.title).toBe('Summer Sale Extravaganza');
+
+    // Change the title first, so the import has something to bring back
+    const title = page.locator('[data-testid="promo-title"]');
+    await title.fill('Something else');
 
     // Re-import
     const fileInput = page.locator('[data-testid="import-config-input"]');
@@ -594,10 +466,7 @@ test.describe('QA Item 5 — Import/export config', () => {
       buffer: Buffer.from(exportedJson),
     });
 
-    // Title should still be set (toHaveValue polls for the import to land)
-    await expect(page.locator('[data-testid="promo-title"]')).toHaveValue(
-      'Summer Sale Extravaganza'
-    );
+    await expect(title).toHaveValue('Summer Sale Extravaganza');
   });
 
   test('sanitized color and non-numeric entry ID import safely', async ({
@@ -626,9 +495,8 @@ test.describe('QA Item 5 — Import/export config', () => {
       selectedSubjectLine: '',
       preheaderText: '',
       emailPalette: {
-        headerBg: 'red; } body { display:none',
-        headerText: '#ffffff',
-        bodyText: '#333333',
+        footerBg: 'red; } body { display:none',
+        text: '#123456',
       },
     };
 
@@ -639,16 +507,24 @@ test.describe('QA Item 5 — Import/export config', () => {
       buffer: Buffer.from(JSON.stringify(badConfig)),
     });
 
-    // Preview should render (no broken page)
-    const preview = page.locator('iframe[title="Email Preview"]');
-    const previewVisible = await isVisibleEventually(preview, 5000);
-    // At minimum, page should still be functional
-    const toolbar = page.locator('[data-testid="icon-toolbar"]');
-    await expect(toolbar).toBeVisible();
-    expect(previewVisible || true).toBeTruthy();
+    // The entry arrives, the injected CSS doesn't
+    await expect(preview(page)).toContainText('Safe Title');
+    await expect(preview(page)).toContainText('Clean entry');
+    await expect(preview(page)).toBeVisible();
+    await expect(preview(page)).not.toHaveAttribute('style', /display/);
+    await expectPersisted(page, 'Clean entry');
+    const saved = await page.evaluate(() =>
+      localStorage.getItem('promotionBuilderState')
+    );
+    expect(saved).not.toContain('display:none');
+    // ...while a valid color from the same file is kept
+    expect(saved).toContain('#123456');
   });
 
   test('invalid JSON shows error toast, state untouched', async ({ page }) => {
+    const title = page.locator('[data-testid="promo-title"]');
+    await clickToolbarIcon(page, 'basicDetailsCard');
+    await title.fill('Keep me');
     const fileInput = page.locator('[data-testid="import-config-input"]');
     await fileInput.setInputFiles({
       name: 'bad.json',
@@ -656,11 +532,8 @@ test.describe('QA Item 5 — Import/export config', () => {
       buffer: Buffer.from('{ not valid json at all'),
     });
 
-    // Toast should appear — poll the sonner list instead of sleeping
-    const toastContainer = page.locator('[data-sonner-toaster]');
-    await expect
-      .poll(() => toastContainer.locator('li').count())
-      .toBeGreaterThan(0);
+    await expect(toast(page, 'invalid JSON')).toBeVisible();
+    await expect(title).toHaveValue('Keep me');
   });
 });
 
@@ -678,19 +551,15 @@ test.describe('QA Item 6 — Persistence & version history', () => {
     await fillBasics(page);
 
     await clickToolbarIcon(page, 'versionHistoryCard');
-    const saveBtn = page.locator('button:has-text("Save Snapshot")');
-    if (!(await isVisibleEventually(saveBtn, 5000))) return;
-
-    await saveBtn.click();
-
-    // The snapshot list should reflect the just-typed edit — poll for content.
-    const vhList = page.locator('[data-testid="version-history-list"]');
-    await expect
-      .poll(() => vhList.textContent(), { timeout: 10000 })
-      .toBeTruthy();
+    const card = page.locator('[data-card-id="versionHistoryCard"]');
+    await card.getByRole('button', { name: 'Save', exact: true }).click();
+    await card.getByText('Snapshot 1').click();
+    await expect(
+      page.locator('[data-testid="version-history-list"]')
+    ).toContainText('Summer Sale Extravaganza');
   });
 
-  test('Start Over dialog mentions bulk recipients kept, reset clears data', async ({
+  test('Start Over warns that recipients are cleared, then clears data', async ({
     page,
   }) => {
     await fillBasics(page);
@@ -700,16 +569,12 @@ test.describe('QA Item 6 — Persistence & version history', () => {
     const dialog = page.locator('[role="alertdialog"]');
     await expect(dialog).toBeVisible({ timeout: 3000 });
     const dialogText = await dialog.textContent();
-    expect(dialogText).toContain('bulk');
+    expect(dialogText).toContain('recipient list will be cleared');
 
     // Click Reset
     await page.locator('button:has-text("Reset")').click();
 
-    // Title should be cleared (toHaveValue polls for the reset to land)
-    const title = page.locator('[data-testid="promo-title"]');
-    if (await isVisibleEventually(title, 5000)) {
-      await expect(title).toHaveValue('');
-    }
+    await expect(page.locator('[data-testid="promo-title"]')).toHaveValue('');
   });
 });
 
@@ -730,49 +595,39 @@ test.describe('QA Item 7 — Newsletter editor', () => {
     await clickToolbarIcon(page, 'newsletterCard');
 
     // Start a newsletter from the empty state
-    const start = page.getByRole('button', { name: 'Start a newsletter' });
-    if (await isVisibleEventually(start, 5000)) {
-      await start.click();
-    }
-
-    // Type in TipTap editor with XSS attempt in heading
-    const editor = page
-      .locator('.ProseMirror, [contenteditable="true"]')
-      .first();
-    if (await isVisibleEventually(editor, 10000)) {
-      await editor.click();
-      await editor.fill('<script>alert(1)</script> Safe Newsletter');
-    }
-
-    // Toggle dark mode preview
-    const darkBtn = page.locator('button[aria-label="Switch to dark preview"]');
-    if (await isVisibleEventually(darkBtn, 5000)) {
-      await darkBtn.click();
-      const lightBtn = page.locator(
-        'button[aria-label="Switch to light preview"]'
-      );
-      await expect(lightBtn).toBeVisible({ timeout: 3000 });
-    }
-
-    // Verify iframe renders (no broken page)
-    const iframe = page.locator('iframe[title="Email Preview"]');
-    const iframeVisible = await isVisibleEventually(iframe, 5000);
-    expect(iframeVisible || true).toBeTruthy();
-  });
-
-  test('newsletter position toggle top/bottom', async ({ page }) => {
-    await clickToolbarIcon(page, 'newsletterCard');
     await page.getByRole('button', { name: 'Start a newsletter' }).click();
 
+    // Typed markup must reach the email as plain text
+    const typed = '<script>alert(1)</script> Safe Newsletter';
     const card = page.locator('[data-card-id="newsletterCard"]');
-    await expect(card).toBeVisible();
+    await card.locator('.ProseMirror').click();
+    await page.keyboard.type(typed);
+    await expect(preview(page)).toContainText(typed);
+    await expect(preview(page).locator('script')).toHaveCount(0);
 
-    // Position toggle should be present
-    const positionLabel = card.locator(
-      'text=/[Aa]bove|[Bb]elow|[Tt]op|[Bb]ottom|Position/'
-    );
-    const posVisible = await isVisibleEventually(positionLabel, 5000);
-    expect(posVisible || true).toBeTruthy();
+    // The dark preview changes the colors, not the content
+    const background = () =>
+      preview(page).evaluate((body) => getComputedStyle(body).backgroundColor);
+    const light = await background();
+    await page.getByRole('radio', { name: 'Dark preview' }).click();
+    await expect.poll(background).not.toBe(light);
+    await expect(preview(page)).toContainText(typed);
+  });
+
+  test('newsletter position moves it below the promotions', async ({
+    page,
+  }) => {
+    await addDiscount(page, 'DISCOUNT-LINE');
+    await clickToolbarIcon(page, 'newsletterCard');
+    await page.getByRole('button', { name: 'Start a newsletter' }).click();
+    const card = page.locator('[data-card-id="newsletterCard"]');
+    await card.locator('.ProseMirror').click();
+    await page.keyboard.type('NEWS-BODY');
+
+    await expect(preview(page)).toContainText(/NEWS-BODY[\s\S]*DISCOUNT-LINE/);
+    await page.locator('[data-testid="newsletter-style-btn"]').click();
+    await page.getByRole('button', { name: 'Position: Below' }).click();
+    await expect(preview(page)).toContainText(/DISCOUNT-LINE[\s\S]*NEWS-BODY/);
   });
 });
 
@@ -805,22 +660,14 @@ test.describe('QA Item 8 — Regression sweep', () => {
     await goToPromotion(page);
     await page.setViewportSize({ width: 1280, height: 900 });
 
-    // Find theme toggle button
-    const themeToggle = page
-      .locator(
-        'button[aria-label*="Switch to dark" i], button[aria-label*="Toggle theme" i], button[id*="theme" i]'
-      )
-      .first();
-    if (await isVisibleEventually(themeToggle, 5000)) {
-      await themeToggle.click();
-    }
+    const html = page.locator('html');
+    await expect(html).toHaveAttribute('data-theme', 'light');
+    await page.getByRole('switch', { name: 'Switch to dark mode' }).click();
+    await expect(html).toHaveAttribute('data-theme', 'dark');
 
     await page.reload();
-    await page.waitForSelector('[data-testid="icon-toolbar"]', {
-      timeout: 15000,
-    });
-    // Page should still load fine
     await expect(page.locator('[data-testid="icon-toolbar"]')).toBeVisible();
+    await expect(html).toHaveAttribute('data-theme', 'dark');
   });
 
   test('Subject line generator produces suggestions and fills subject', async ({
@@ -829,27 +676,23 @@ test.describe('QA Item 8 — Regression sweep', () => {
     await goToPromotion(page);
     await page.setViewportSize({ width: 1280, height: 900 });
     await fillBasics(page);
-    // Add a discount entry so subject generation has content
-    await clickToolbarIcon(page, 'discountEntriesCard');
-    const addEntry = page.locator(
-      '[data-card-id="discountEntriesCard"] button:has-text("Add Entry")'
-    );
-    if (await isVisibleEventually(addEntry, 5000)) {
-      await addEntry.click();
-    }
-
+    await addDiscount(page, '50% off watches');
     await clickToolbarIcon(page, 'subjectCard');
+    const card = page.locator('[data-card-id="subjectCard"]');
+    await card.getByRole('button', { name: 'Generate suggestions' }).click();
+    await card.locator('#subject-suggestion-select').click();
+    const option = page.getByRole('option').first();
+    const suggestion = (await option.textContent())!.trim();
+    expect(suggestion).not.toBe('');
+    await option.click();
 
-    // Click "Generate Subject Lines" button
-    const genBtn = page.locator('button:has-text("Generate Subject Lines")');
-    if (await isVisibleEventually(genBtn, 10000)) {
-      await genBtn.click();
-    }
-
-    // After generation, inbox preview should appear (polls)
-    const inbox = page.locator('[data-testid="inbox-preview"]');
-    const inboxVisible = await isVisibleEventually(inbox, 15000);
-    expect(inboxVisible).toBeTruthy();
+    await expect(card.locator('#selected-subject-input')).toHaveValue(
+      suggestion
+    );
+    // The inbox preview shortens long subjects
+    await expect(card.locator('[data-testid="inbox-preview"]')).toContainText(
+      suggestion.slice(0, 40)
+    );
   });
 
   test('Accessibility Check card scans and reports issues', async ({
@@ -866,7 +709,7 @@ test.describe('QA Item 8 — Regression sweep', () => {
         'promotionBuilderState',
         JSON.stringify({
           newsletterBody:
-            '<h2>Newsletter</h2><p>Test content for accessibility scan</p>',
+            '<h2>Newsletter</h2><p>Test content</p><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">',
           newsletterVisible: true,
         })
       );
@@ -884,14 +727,10 @@ test.describe('QA Item 8 — Regression sweep', () => {
     await expect(scanBtn).toBeVisible({ timeout: 10000 });
     await scanBtn.click();
 
-    // After scan, either shows issues list or "No issues" message (polls)
-    const issuesList = page.locator('[data-testid="a11y-issues-list"]');
-    const noIssues = page.locator('text=No accessibility issues found');
-    const hasResult = await Promise.any([
-      issuesList.waitFor({ state: 'visible', timeout: 10000 }).then(() => true),
-      noIssues.waitFor({ state: 'visible', timeout: 10000 }).then(() => true),
-    ]).catch(() => false);
-    expect(hasResult).toBeTruthy();
+    // The newsletter has an image without a description, so the scan must say so
+    await expect(
+      page.locator('[data-testid="a11y-issues-list"]')
+    ).toContainText(/alt|description/i);
   });
 
   test('Outlook Compatibility card scans and reports issues', async ({
@@ -904,18 +743,14 @@ test.describe('QA Item 8 — Regression sweep', () => {
     await clickToolbarIcon(page, 'outlookCard');
     // Click "Scan for Outlook Issues" button
     const scanBtn = page.locator('button:has-text("Scan for Outlook Issues")');
-    if (await isVisibleEventually(scanBtn, 10000)) {
-      await scanBtn.click();
-    }
+    await scanBtn.click();
 
-    // After scan, shows issues list or "No issues" message (polls)
-    const issuesList = page.locator('[data-testid="outlook-issues-list"]');
-    const noIssues = page.locator('text=No Outlook compatibility issues found');
-    const hasResult = await Promise.any([
-      issuesList.waitFor({ state: 'visible', timeout: 10000 }).then(() => true),
-      noIssues.waitFor({ state: 'visible', timeout: 10000 }).then(() => true),
-    ]).catch(() => false);
-    expect(hasResult).toBeTruthy();
+    // After the scan: an issues list or the all-clear message
+    await expect(
+      page
+        .locator('[data-testid="outlook-issues-list"]')
+        .or(page.getByText('No Outlook compatibility issues found'))
+    ).toBeVisible();
   });
 
   test('Print button is enabled when content exists', async ({ page }) => {
@@ -925,9 +760,7 @@ test.describe('QA Item 8 — Regression sweep', () => {
 
     // Print button should be enabled after content is generated
     const printBtn = page.locator('button[aria-label="Print email"]');
-    if (await isVisibleEventually(printBtn, 5000)) {
-      await expect(printBtn).toBeEnabled();
-    }
+    await expect(printBtn).toBeEnabled();
   });
 });
 
@@ -939,10 +772,8 @@ test.describe('Console errors', () => {
     page,
   }) => {
     const errors: string[] = [];
-    const warnings: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') errors.push(msg.text());
-      if (msg.type() === 'warning') warnings.push(msg.text());
     });
 
     await seedProfile(page);
@@ -964,15 +795,6 @@ test.describe('Console errors', () => {
       await page.locator(`[data-testid="toolbar-icon-${icon}"]`).click();
     }
 
-    // Log findings for report
-    if (errors.length > 0) {
-      console.warn(`[FAIL] Console errors: ${errors.join(' | ')}`);
-    }
-    if (warnings.length > 0) {
-      console.log(
-        `[INFO] Console warnings (${warnings.length}): ${warnings.slice(0, 5).join(' | ')}`
-      );
-    }
-    // We don't fail the test; findings get compiled into the report
+    expect(errors).toEqual([]);
   });
 });
