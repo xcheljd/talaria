@@ -40,7 +40,7 @@ import {
   persistSnapshots,
   buildSummary,
   MAX_SNAPSHOTS,
-} from '@/components/promotion/VersionHistory';
+} from '@/lib/snapshots';
 import { StorageKeys } from '@/lib/storage-keys';
 import { generatePromotionEmailHTML } from '@/lib/promotion-email-html';
 import { buildPromotionEmailData } from '@/lib/newsletter-utils';
