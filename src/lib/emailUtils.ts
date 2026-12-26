@@ -16,55 +16,62 @@ export interface BCCBatchEMLResult {
   filename: string;
 }
 
-// Extract plain text from HTML for the text/plain part of EML
-export function extractPlainText(htmlBody: string): string {
-  const temp = document.createElement('div');
-  temp.innerHTML = htmlBody;
+/** Elements that start a new paragraph in the plain-text part. */
+const PARAGRAPH_TAGS = new Set([
+  'p',
+  'div',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'blockquote',
+  'pre',
+]);
+/** Elements that only start a new line, so lists and tables stay compact. */
+const LINE_TAGS = new Set(['br', 'li', 'tr']);
+const SKIPPED_TAGS = new Set(['style', 'script', 'title', 'head']);
 
+// Extract plain text from HTML for the text/plain part of EML. The input is
+// usually the whole email document, so the head and stylesheet are left out.
+export function extractPlainText(htmlBody: string): string {
+  const doc = new DOMParser().parseFromString(htmlBody, 'text/html');
   let plainText = '';
 
-  const processNode = (node: Node): void => {
-    if (node.nodeType === 3) {
-      // Text node
-      plainText += node.textContent || '';
-    } else if (node.nodeType === 1) {
-      // Element node
-      const tagName = (node as Element).tagName.toLowerCase();
-
-      // Add line breaks for block elements
-      if (
-        tagName === 'p' ||
-        tagName === 'div' ||
-        tagName === 'h1' ||
-        tagName === 'h2' ||
-        tagName === 'h3' ||
-        tagName === 'br'
-      ) {
-        if (plainText && !plainText.endsWith('\r\n')) {
-          plainText += '\r\n\r\n';
-        }
-      }
-
-      // Process child nodes
-      for (let i = 0; i < node.childNodes.length; i++) {
-        processNode(node.childNodes[i]);
-      }
-
-      // Add line breaks after block elements
-      if ((tagName === 'p' || tagName === 'div') && node.nextSibling) {
-        if (!plainText.endsWith('\r\n')) {
-          plainText += '\r\n';
-        }
-      }
-    }
+  // Breaks never stack: ask for a line end or a blank line, add what's missing.
+  const breakTo = (ending: string) => {
+    plainText = plainText.replace(/ +$/, '');
+    if (!plainText || plainText.endsWith(ending)) return;
+    plainText += plainText.endsWith('\r\n') ? '\r\n' : ending;
   };
 
-  processNode(temp);
+  const processNode = (node: Node): void => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      // Source indentation and line breaks aren't content in HTML.
+      const text = (node.textContent || '').replace(/[ \t\r\n]+/g, ' ');
+      const atStart = !plainText || /[ \n]$/.test(plainText);
+      plainText += atStart ? text.replace(/^ /, '') : text;
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const tag = (node as Element).tagName.toLowerCase();
+    if (SKIPPED_TAGS.has(tag)) return;
 
-  // Clean up excessive line breaks
-  plainText = plainText.replace(/\r\n\r\n\r\n+/g, '\r\n\r\n').trim() + '\r\n';
+    const isParagraph = PARAGRAPH_TAGS.has(tag);
+    if (isParagraph) breakTo('\r\n\r\n');
+    else if (LINE_TAGS.has(tag)) breakTo('\r\n');
 
-  return plainText;
+    node.childNodes.forEach(processNode);
+
+    if (isParagraph) breakTo('\r\n\r\n');
+    else if (tag === 'li' || tag === 'tr') breakTo('\r\n');
+    else if ((tag === 'td' || tag === 'th') && !/\s$/.test(plainText))
+      plainText += ' ';
+  };
+  processNode(doc.body);
+
+  return plainText.trim() + '\r\n';
 }
 
 // RFC 2045 §6.7 caps encoded lines at 76 chars; we wrap at 75 so the

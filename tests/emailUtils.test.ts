@@ -32,6 +32,20 @@ describe('emailUtils', () => {
       expect(result).toContain('\r\n');
     });
 
+    it('leaves out the title and stylesheet of a full document', () => {
+      const html =
+        '<!DOCTYPE html><html><head><title>Tab title</title><style>@media { .x { color: red !important; } }</style></head><body>\n  <h1>Sale</h1>\n  <p>Now on</p></body></html>';
+      expect(extractPlainText(html)).toBe('Sale\r\n\r\nNow on\r\n');
+    });
+
+    it('keeps list items and table rows on their own lines', () => {
+      const html =
+        '<ul><li>One</li><li>Two</li></ul><table><tr><td>Mon</td><td>9-5</td></tr><tr><td>Tue</td><td>9-6</td></tr></table>';
+      expect(extractPlainText(html)).toBe(
+        'One\r\nTwo\r\nMon 9-5\r\nTue 9-6\r\n'
+      );
+    });
+
     it('handles empty HTML', () => {
       const result = extractPlainText('');
       expect(result).toBe('\r\n');
@@ -182,27 +196,13 @@ describe('emailUtils', () => {
     });
 
     it('includes MIME headers', async () => {
-      const eml = await createEMLFile(
-        '',
-        '',
-        '',
-        '',
-        'Test',
-        '<p>Body</p>'
-      );
+      const eml = await createEMLFile('', '', '', '', 'Test', '<p>Body</p>');
       expect(eml).toContain('MIME-Version: 1.0');
       expect(eml).toContain('multipart/alternative');
     });
 
     it('marks as draft with X-Unsent', async () => {
-      const eml = await createEMLFile(
-        '',
-        '',
-        '',
-        '',
-        'Test',
-        '<p>Body</p>'
-      );
+      const eml = await createEMLFile('', '', '', '', 'Test', '<p>Body</p>');
       expect(eml).toContain('X-Unsent: 1');
     });
 
@@ -211,15 +211,9 @@ describe('emailUtils', () => {
         name: 'test.pdf',
         data: 'data:application/pdf;base64,SGVsbG8gV29ybGQ=',
       };
-      const eml = await createEMLFile(
-        '',
-        '',
-        '',
-        '',
-        'Test',
-        '<p>Body</p>',
-        [pdf]
-      );
+      const eml = await createEMLFile('', '', '', '', 'Test', '<p>Body</p>', [
+        pdf,
+      ]);
       expect(eml).toContain('multipart/mixed');
       expect(eml).toContain('application/pdf');
       expect(eml).toContain('test.pdf');
@@ -245,7 +239,8 @@ describe('emailUtils', () => {
       // The input must contain the full pattern including "While Supplies Last"
       // after the searched-backward portion. We test with a longer string where
       // the date appears within 200 chars before "While Supplies Last".
-      const text = 'Some header text. January 15 - January 22, 2025 • While Supplies Last';
+      const text =
+        'Some header text. January 15 - January 22, 2025 • While Supplies Last';
       const result = extractDateRangeFromHTML(text);
       // Note: The original code extracts substring BEFORE "While Supplies Last"
       // but the regex requires "While Supplies Last" at end, so this returns null
@@ -255,7 +250,8 @@ describe('emailUtils', () => {
 
     it('extracts date range when "While Supplies Last" appears in full HTML context', () => {
       // Test with HTML that includes the full pattern the regex expects
-      const html = '<p>Sale Event</p><p>January 15, 2025 • While Supplies Last</p>';
+      const html =
+        '<p>Sale Event</p><p>January 15, 2025 • While Supplies Last</p>';
       const result = extractDateRangeFromHTML(html);
       // Same issue: regex can't match because searchText excludes "While Supplies Last"
       expect(result).toBeNull();
@@ -272,7 +268,9 @@ describe('emailUtils', () => {
 
   describe('formatDateRangeForFilename', () => {
     it('formats date range with month abbreviations', () => {
-      const result = formatDateRangeForFilename('January 15 - January 22, 2025');
+      const result = formatDateRangeForFilename(
+        'January 15 - January 22, 2025'
+      );
       expect(result).toBe('Jan15-Jan22.2025');
     });
 
