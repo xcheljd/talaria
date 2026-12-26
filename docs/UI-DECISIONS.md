@@ -11,7 +11,7 @@ for all of them**. Reasons:
 - `EmptyTitle` renders a `div`, so `EmailPreview`'s `<h3>` (its only heading in
   the preview pane) would lose heading semantics — an a11y regression.
 - `Empty` ships `border-dashed`, `gap-6`, `p-6 md:p-12`, and `flex-1`. That is
-  a *hero* empty state. 4 of the 5 sites are **compact inline list placeholders**
+  a _hero_ empty state. 4 of the 5 sites are **compact inline list placeholders**
   (`py-2`/`py-4`, one line of text) — adopting `Empty` would bloat them.
 - The 5th site (`EmailPreview`) is a hero state, but its intentional spacious
   look (`py-16`, 16-icon) differs enough from `Empty`'s defaults that
@@ -20,6 +20,9 @@ for all of them**. Reasons:
 Sites (as of 2026-08-18): `EmailPreview.tsx` EmptyPreviewState,
 `VersionHistory.tsx` snapshot list, `DiscountEntriesEditor.tsx`,
 `SpecialHoursEditor.tsx`, `FormattableItemEditor.tsx` entry placeholders.
+
+`EmailPreview.tsx` has since been removed along with the template generator; the
+decision stands for the remaining sites.
 
 Revisit only if: (a) shadcn's `Empty`/`EmptyTitle` change to support real
 heading semantics + compact variants, or (b) the app adds many more hero

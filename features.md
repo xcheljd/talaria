@@ -1,58 +1,23 @@
 # Talaria — Features Overview
 
-Talaria is a campaign email and customer-communication template generator that **any brand can make its own**. Set your company, store, products, and branding once on the Settings page, then generate promotion campaigns, newsletters, and email/text/phone templates — there are no hardcoded brand assumptions, so it works for any store or company out of the box.
+Talaria is a promotion email builder that **any brand can make its own**. Set your company, store, and products once on the Settings page, then build promotion campaigns and newsletters and export them as email drafts — there are no hardcoded brand assumptions, so it works for any store or company out of the box.
 
 It ships as a single-page React app (web) with an optional **Tauri 2** desktop shell.
 
 ## 🚀 Core Application Features
 
-### Template System
-
-- **Customer Email Templates** (7)
-  - New Customer Welcome
-  - New Model Arrival alerts
-  - Back-in-Stock follow-ups
-  - Limited Edition alerts
-  - Warranty registration and care tips
-  - Weekly sale notifications
-  - VIP reconnection campaigns
-
-- **Phone Order Templates** (5)
-  - Order confirmation with details
-  - Shipped notifications with tracking
-  - Under-$500 approval requests
-  - Corporate order approvals
-  - Inter-store notifications (multi-store retailers)
-
-- **Text Message Templates** (3)
-  - Quick availability responses
-  - Post-purchase thank-you messages
-  - Interest follow-ups after store visits
-
-- **Enhanced Email Features**
-  - Editable subject lines on all templates that support them
-  - Dual output: text body + HTML email preview
-  - EML/EMLTPL download for Outlook and other email clients (RFC 5322/2045, quoted-printable, CRLF line endings)
-  - One-click `mailto:` launch for templates that support it
-  - Cross-platform compatibility (Outlook, Mac Mail, Gmail, etc.)
-
-### User Experience
-
-- **Real-time Search**: Instant template filtering across all categories
-- **Category Navigation**: Quick access to Email, Phone, and Text templates
 - **Theme System**: Light/dark modes with 16 palette options
-- **Profile Management**: Company, store, employee, and product-noun configuration saved locally — brand-agnostic, with no hardcoded brand values
-- **Copy-to-Clipboard**: One-click copying of generated messages
-- **Email Client Integration**: Direct `mailto:` links and EML file exports
+- **Profile Management**: Company, store, product-noun, and keyword configuration saved locally — brand-agnostic, with no hardcoded brand values
+- **Saved Sets**: Named, reusable sets for How to Shop, Important Notes, Special Hours, and the newsletter, managed under Settings
 
 ## 🌟 Promotion Email Builder — The Star Feature
 
-The promotion email template is the most sophisticated feature, combining advanced content management with professional email marketing capabilities.
+The promotion builder is the heart of the app, combining advanced content management with professional email marketing capabilities.
 
 ### Dynamic Content Builder
 
 - **Brand/Product Entries**
-  - Add product collections and brands of *your* choosing
+  - Add product collections and brands of _your_ choosing
   - Configure discount percentages and pricing
   - Drag-and-drop reordering of entries
   - Real-time preview updates
@@ -82,11 +47,11 @@ The promotion email template is the most sophisticated feature, combining advanc
   - Real-time email rendering as you type
   - Desktop and mobile widths with a light/dark toggle
   - Theme-integrated styling with Aptos-based email layout
-  - Automatic signature integration
+  - Store contact footer filled in from the profile
 
 - **PDF Attachment Support**
   - Upload multiple PDF files (size-validated)
-  - On-upload optimization via the native Rust `amatl` command (downsampled embedded JPEGs + object-stream packing — ~59% smaller on real promotion files)
+  - On-upload optimization via the native Rust [`picamatl`](https://github.com/xcheljd/picamatl) library (downsampled embedded JPEGs + object-stream packing — ~59% smaller on real promotion files)
   - Interactive preview modal with iframe rendering
   - Download fallback for unsupported PDFs
   - PDF metadata stored in localStorage; binary data in IndexedDB
@@ -106,7 +71,7 @@ The promotion email template is the most sophisticated feature, combining advanc
   - Up to 20 auto-saved snapshots of promotion state
   - Manual named saves and one-click restore from any point
 
-- **Quality Checkers**
+- **Quality Checkers** (shown when dev mode is on)
   - Accessibility checker: missing alt text, empty links, heading-hierarchy gaps, overly long alt text, missing language direction hints
   - Outlook compatibility checker
 
@@ -121,7 +86,7 @@ The promotion email template is the most sophisticated feature, combining advanc
 - **HTML Email Format**
   - Professional styling consistent with the configured branding
   - Responsive email layout
-  - Automatic employee signature insertion
+  - Automatic store footer
   - Theme-aware color schemes
 
 ### Data Management & Workflow
@@ -142,7 +107,7 @@ The promotion email template is the most sophisticated feature, combining advanc
 ### Security
 
 - **XSS Prevention**: All user content sanitized via `sanitizeHTML()`
-- **Input Validation**: Zod schemas + per-field validation hints (profile, template fields, imported configs)
+- **Input Validation**: Zod schemas + per-field validation hints (profile, imported configs)
 - **Safe File Handling**: PDF metadata isolated from binary data (localStorage vs IndexedDB)
 - **URL Scheme Validation**: Brand-link URLs validated before being emitted as `href`s
 
@@ -183,7 +148,7 @@ The promotion email template is the most sophisticated feature, combining advanc
 
 - **Tauri 2 Shell**: Native desktop packaging with a Rust backend
 - **Windows Support**: Portable .exe distribution
-- **macOS Support**: Universal .app + .dmg builds
+- **macOS Support**: Separate `.app` builds for Apple silicon and Intel
 - **Linux Support**: Desktop builds via `tauri build`
 - **Native Download Folder**: Folder picker + `save_file_to_dir` Rust command; every download routes through it when running in the shell
 - **Offline Capability**: Local-first — no backend or network required
@@ -194,7 +159,7 @@ The promotion email template is the most sophisticated feature, combining advanc
 
 - **React 19 + TypeScript (strict)**: Modern, type-safe single-page app
 - **Vite 8**: Fast development server and optimized production builds
-- **Single-Page Routing**: React Router v7 (BrowserRouter) — templates, promotions, and profile settings are routes, not pages
+- **Single-Page Routing**: React Router v7 (BrowserRouter) — the promotion builder and settings are client-side routes
 - **State Management**: React Context (theme/profile) + Zustand (promotion store)
 - **Forms**: React Hook Form + Zod validation
 - **Rich Text**: TipTap for newsletter editing
@@ -202,12 +167,12 @@ The promotion email template is the most sophisticated feature, combining advanc
 
 ### Quality Gates
 
-- **Typecheck**: `tsc --noEmit`
+- **Typecheck**: two `tsc --noEmit` passes (app, then tests)
 - **Linting**: ESLint on `src/`
 - **Formatting**: Prettier
 - **Unit Tests**: Vitest with enforced coverage thresholds
 - **E2E Tests**: Playwright
-- **CI**: GitHub Actions builds and tests desktop apps for Windows and macOS
+- **CI**: GitHub Actions runs typecheck, lint, unit, and E2E tests on `main`; Windows and macOS builds run on version tags or on demand
 
 ---
 
@@ -220,4 +185,4 @@ The promotion email template is the most sophisticated feature, combining advanc
 5. **Desktop + Web**: Optional Tauri 2 shell with offline capability; the same app runs in any browser
 6. **Security & Accessibility First**: XSS sanitization, validated input, built-in accessibility checks
 
-The promotion email builder transforms a simple template generator into a sophisticated email marketing tool while keeping the ease of use expected in a retail environment.
+The promotion email builder puts a sophisticated email marketing tool in one place while keeping the ease of use expected in a retail environment.
