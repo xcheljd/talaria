@@ -163,7 +163,7 @@ describe('convertTipTapToInlineHTML characterization', () => {
     // rewriting code blocks as paragraphs, killing the pre/code styles,
     // and leaking a stray </pre>).
     expect(html).toBe(
-      '<pre style="background-color: #2c3e50; border-radius: 6px; padding: 12px 16px; margin: 8px 0; overflow-x: auto; border: 1px solid #dddddd;"><code style="font-family: \'Courier New\', Courier, monospace; font-size: 13px; line-height: 1.5; background: none;">code</code></pre>'
+      '<pre style="background-color: #2c3e50; color: white; border-radius: 6px; padding: 12px 16px; margin: 8px 0; overflow-x: auto; border: 1px solid #dddddd;"><code style="font-family: \'Courier New\', Courier, monospace; font-size: 13px; line-height: 1.5; background: none;">code</code></pre>'
     );
     expect(html).not.toContain('<p style=');
   });

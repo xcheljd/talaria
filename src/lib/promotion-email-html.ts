@@ -593,7 +593,7 @@ export function convertTipTapToInlineHTML(
   // Replace <pre><code> blocks with inline-styled version
   result = result.replace(
     /<pre([^>]*)>\s*<code[^>]*>/g,
-    `<pre style="background-color: ${palette.footerBg}; border-radius: 6px; padding: 12px 16px; margin: 8px 0; overflow-x: auto; border: 1px solid #dddddd;"><code style="font-family: 'Courier New', Courier, monospace; font-size: 13px; line-height: 1.5; background: none;">`
+    `<pre style="background-color: ${palette.footerBg}; color: ${palette.footerText}; border-radius: 6px; padding: 12px 16px; margin: 8px 0; overflow-x: auto; border: 1px solid #dddddd;"><code style="font-family: 'Courier New', Courier, monospace; font-size: 13px; line-height: 1.5; background: none;">`
   );
 
   // Replace <hr> with inline-styled version (preserve existing style for dashed/dotted/accent variants)
@@ -630,7 +630,7 @@ export function convertTipTapToInlineHTML(
   });
 
   // Replace <th> with inline-styled version (preserve colspan/rowspan)
-  result = result.replace(/<th([^>]*)>/g, (_match, attrs) => {
+  result = result.replace(/<th\b([^>]*)>/g, (_match, attrs) => {
     const colspan = attrs.match(/colspan="([^"]*)"/);
     const rowspan = attrs.match(/rowspan="([^"]*)"/);
     let extra = '';

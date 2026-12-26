@@ -77,7 +77,9 @@ const ALLOWED_ATTRS: Record<string, Set<string>> = {
   th: new Set(['style', 'colspan', 'rowspan']),
   table: new Set(['style']),
   tr: new Set(['style']),
-  img: new Set(['src', 'alt', 'width', 'height', 'style', 'align']),
+  // href: a newsletter image keeps its click-through link on the <img> itself;
+  // convertTipTapToInlineHTML turns it into a wrapping <a>.
+  img: new Set(['src', 'alt', 'width', 'height', 'style', 'align', 'href']),
   hr: new Set(['style']),
   pre: new Set(['style']),
   code: new Set(['class', 'style']),
@@ -154,8 +156,8 @@ function isSafeImageURL(url: string): boolean {
 export function sanitizeRichHTML(html: string): string {
   if (!html || !html.trim()) return '';
 
-  const div = document.createElement('div');
-  div.innerHTML = html;
+  // Parsed into an inert document, so nothing in the raw input loads or runs.
+  const root = new DOMParser().parseFromString(html, 'text/html').body;
 
   // First pass: remove dangerous elements entirely (including their text content)
   const dangerousSelectors = [
@@ -175,11 +177,11 @@ export function sanitizeRichHTML(html: string): string {
     'base',
   ];
   for (const selector of dangerousSelectors) {
-    const elements = div.querySelectorAll(selector);
+    const elements = root.querySelectorAll(selector);
     elements.forEach((el) => el.remove());
   }
 
-  return sanitizeNode(div);
+  return sanitizeNode(root);
 }
 
 /**
@@ -190,7 +192,9 @@ function sanitizeNode(node: Element): string {
 
   for (const child of Array.from(node.childNodes)) {
     if (child.nodeType === Node.TEXT_NODE) {
-      result.push(child.textContent || '');
+      // textContent is decoded, so it must be escaped again or typed text like
+      // "<b>" would turn into markup.
+      result.push(escapeText(child.textContent || ''));
       continue;
     }
 
@@ -250,9 +254,9 @@ function sanitizeNode(node: Element): string {
     const attrStr = safeAttrs.length > 0 ? ' ' + safeAttrs.join(' ') : '';
     const innerContent = sanitizeNode(el);
 
-    // Self-closing tags
-    if (tag === 'br') {
-      result.push('<br>');
+    // Void tags have no content and no closing tag
+    if (tag === 'br' || tag === 'hr' || tag === 'img') {
+      result.push(`<${tag}${attrStr}>`);
       continue;
     }
 
@@ -262,15 +266,16 @@ function sanitizeNode(node: Element): string {
   return result.join('');
 }
 
+function escapeText(str: string): string {
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 /**
- * Escape HTML attribute values to prevent attribute injection.
- * Escapes single and double quotes.
+ * Escape HTML attribute values to prevent attribute injection. Angle brackets
+ * are escaped too: the email converter matches tags up to the next ">".
  */
 export function escapeAttr(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/'/g, '&#39;')
-    .replace(/"/g, '&quot;');
+  return escapeText(str).replace(/'/g, '&#39;').replace(/"/g, '&quot;');
 }
 
 /**
