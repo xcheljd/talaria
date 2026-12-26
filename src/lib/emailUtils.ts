@@ -219,13 +219,47 @@ export function isValidEmail(email: string): boolean {
   return re.test(String(email).toLowerCase());
 }
 
+/**
+ * Split pasted recipient text into lowercase address tokens, duplicates kept.
+ * Reads plain lists as well as what Outlook and other mail apps copy:
+ * `John Smith <john@example.com>; "Doe, Jane" <jane@example.com>`.
+ *
+ * A display name is dropped, but anything beside it that looks like an address
+ * (has an "@" or an inner dot) is kept, so a typo still shows up as invalid.
+ */
+export function tokenizeEmailList(list: string): string[] {
+  const tokens: string[] = [];
+  const split = (text: string) =>
+    text
+      .split(/[\s,;]+/)
+      .map((t) =>
+        t
+          .toLowerCase()
+          .replace(/^mailto:/, '')
+          .trim()
+      )
+      .filter(Boolean);
+
+  for (const segment of list.split(/[;\r\n]+/)) {
+    let end = 0;
+    for (const match of segment.matchAll(/<\s*([^<>\s]+)\s*>/g)) {
+      const address = match[1].toLowerCase().replace(/^mailto:/, '');
+      const before = segment.slice(end, match.index).replace(/"[^"]*"\s*$/, '');
+      for (const token of split(before)) {
+        const bare = token.replace(/^['"]+|['"]+$/g, '');
+        if (bare !== address && /@|\.\w/.test(bare)) tokens.push(bare);
+      }
+      tokens.push(address);
+      end = match.index + match[0].length;
+    }
+    tokens.push(...split(segment.slice(end)));
+  }
+  return tokens;
+}
+
 // Parse and normalize an email list string
 export function parseEmailList(list: string): string[] {
-  const emails = list
-    .split(/[\s,;\n]+/)
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-  return [...new Set(emails)];
+  return [...new Set(tokenizeEmailList(list))];
 }
 
 // Default fallback used when no subject line is selected and no promo title is set

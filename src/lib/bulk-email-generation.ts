@@ -14,7 +14,7 @@ import { toast } from 'sonner';
 import { usePromotionStore } from '@/stores/promotion-store';
 import {
   isValidEmail,
-  parseEmailList,
+  tokenizeEmailList,
   resolvePromoSubject,
   createBCCBatchEML,
   generateZipFilenameFromHTML,
@@ -48,12 +48,8 @@ export type DownloadFormat = 'individual' | 'zip';
 
 /** Parse and analyze the raw email text, computing stats */
 export function computeEmailStats(rawText: string): EmailStats {
-  const rawTokens = rawText
-    .split(/[\s,;\n]+/)
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean);
-
-  const uniqueEmails = parseEmailList(rawText);
+  const rawTokens = tokenizeEmailList(rawText);
+  const uniqueEmails = [...new Set(rawTokens)];
   const duplicateCount = rawTokens.length - uniqueEmails.length;
   const validEmails = uniqueEmails.filter(isValidEmail);
   const invalidEmails = uniqueEmails.filter((e) => !isValidEmail(e));

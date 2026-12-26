@@ -69,6 +69,11 @@ describe('computeEmailStats', () => {
     expect(stats.invalidEmails).toEqual(['notanemail']);
   });
 
+  it('does not count a repeated display name as a duplicate', () => {
+    const stats = computeEmailStats('a@b.com <a@b.com>; Jo <c@d.com>');
+    expect(stats).toMatchObject({ valid: 2, invalid: 0, duplicates: 0 });
+  });
+
   it('detects duplicates case-insensitively', () => {
     const stats = computeEmailStats('A@B.com, a@b.com');
     expect(stats.total).toBe(1);

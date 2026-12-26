@@ -146,6 +146,53 @@ describe('emailUtils', () => {
   });
 
   describe('parseEmailList', () => {
+    it.each([
+      [
+        'Outlook names',
+        'John Smith <john@example.com>; Jane <jane@example.com>',
+        ['john@example.com', 'jane@example.com'],
+      ],
+      [
+        'last name first',
+        'Smith, John <john@example.com>; "Doe, Jane" <jane@example.com>',
+        ['john@example.com', 'jane@example.com'],
+      ],
+      [
+        'the address as its own name',
+        "'john@example.com' <john@example.com>",
+        ['john@example.com'],
+      ],
+      [
+        'mailto links',
+        'mailto:a@example.com, b@example.com<mailto:b@example.com>',
+        ['a@example.com', 'b@example.com'],
+      ],
+      [
+        'plain addresses mixed in on one line',
+        'a@example.com, John <b@example.com>, c@example.com',
+        ['a@example.com', 'b@example.com', 'c@example.com'],
+      ],
+    ])('reads %s', (_label, input, expected) => {
+      expect(parseEmailList(input)).toEqual(expected);
+    });
+
+    it('still reports a mistyped address that sits before a named one', () => {
+      expect(parseEmailList('johnexample.com, Jane <j@example.com>')).toEqual([
+        'johnexample.com',
+        'j@example.com',
+      ]);
+    });
+
+    it('stays fast on a very long list', () => {
+      const list = Array.from(
+        { length: 20000 },
+        (_, i) => `Person ${i} <p${i}@example.com>`
+      ).join(', ');
+      const start = performance.now();
+      expect(parseEmailList(list)).toHaveLength(20000);
+      expect(performance.now() - start).toBeLessThan(2000);
+    });
+
     it('parses comma-separated emails', () => {
       const result = parseEmailList('a@test.com, b@test.com');
       expect(result).toEqual(['a@test.com', 'b@test.com']);
