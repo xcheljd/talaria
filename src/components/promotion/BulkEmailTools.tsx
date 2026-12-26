@@ -17,7 +17,7 @@
  */
 
 import { ButtonGroup } from '@/components/ui/button-group';
-import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import {
   Trash2,
   ChevronDown,
@@ -109,9 +109,6 @@ export function BulkEmailTools() {
       ) as DownloadFormat) || 'individual'
   );
 
-  // Debounced save timer ref
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   // Fallback restore from IndexedDB on mount, for contexts where the
   // page-level restoreState hasn't populated the store (e.g. tests,
   // standalone mounts). Skipped when the store already has text.
@@ -149,48 +146,30 @@ export function BulkEmailTools() {
     };
   }, [emailStats.valid, batchSize]);
 
-  // Clear save timer on unmount to prevent post-teardown state updates
-  useEffect(() => {
-    return () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    };
-  }, []);
-
-  // Handle recipient text changes
+  // Every change is saved at once, with no debounce: a save still waiting on a
+  // timer was lost when the card closed, or landed after Clear all and brought
+  // the old list back. IndexedDB runs the writes in order, so the last one wins.
   const handleRecipientChange = useCallback(
-    (newText: string) => {
+    async (newText: string) => {
       setRecipientText(newText);
-
-      // Debounced persist to IndexedDB. An emptied textarea clears the
-      // saved list too, so deleted recipients don't come back on reload.
-      if (saveTimerRef.current) {
-        clearTimeout(saveTimerRef.current);
-      }
-      saveTimerRef.current = setTimeout(async () => {
-        try {
-          if (newText.trim()) {
-            await saveBulkEmailRecipientsToIndexedDB(newText);
-          } else {
-            await clearBulkEmailRecipientsFromIndexedDB();
-          }
-        } catch (error) {
-          console.warn('Failed to save recipients:', error);
+      try {
+        if (newText.trim()) {
+          await saveBulkEmailRecipientsToIndexedDB(newText);
+        } else {
+          await clearBulkEmailRecipientsFromIndexedDB();
         }
-      }, 1000);
+      } catch (error) {
+        console.warn('Failed to save recipients:', error);
+      }
     },
     [setRecipientText]
   );
 
   // Clear recipients
-  const handleClearRecipients = useCallback(async () => {
-    setRecipientText('');
+  const handleClearRecipients = useCallback(() => {
     setShowInvalidEmails(false);
-    try {
-      await clearBulkEmailRecipientsFromIndexedDB();
-    } catch (error) {
-      console.warn('Failed to clear saved recipients:', error);
-    }
-  }, [setRecipientText]);
+    void handleRecipientChange('');
+  }, [handleRecipientChange]);
 
   // Batch size controls
   const handleBatchSizeChange = useCallback((newSize: number) => {

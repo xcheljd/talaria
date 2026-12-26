@@ -62,6 +62,7 @@ import {
   type NewsletterTemplate,
 } from '@/lib/newsletter-templates';
 import { useLoadedSets } from '@/lib/saved-sets-actions';
+import { registerPendingEdit } from '@/lib/pending-edits';
 import { toastWithUndo } from '@/lib/undo-toast';
 import { Input } from '@/components/ui/input';
 import { Field, FieldLabel } from '@/components/ui/field';
@@ -111,6 +112,11 @@ export function NewsletterEditor() {
   );
   // Debounce timer for editor updates (#25)
   const updateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Typed content the debounce hasn't sent to the store yet (null = none)
+  const pendingBodyRef = useRef<string | null>(null);
+  // Last body this editor sent to, or saw in, the store
+  const sentBodyRef = useRef(store.newsletterBody);
 
   // Ref to skip store-triggered syncs when the editor itself caused the change (#23)
   const isEditorUpdateRef = useRef(false);
@@ -168,7 +174,10 @@ export function NewsletterEditor() {
       if (updateTimerRef.current) {
         clearTimeout(updateTimerRef.current);
       }
+      pendingBodyRef.current = body;
       updateTimerRef.current = setTimeout(() => {
+        pendingBodyRef.current = null;
+        sentBodyRef.current = body;
         store.setNewsletterBody(body);
 
         // Reset the editor-originated flag after the store update propagates
@@ -179,14 +188,36 @@ export function NewsletterEditor() {
     },
   });
 
-  // Cleanup debounce timer on unmount
+  // Send held-back typing to the store when the card closes, or when the page
+  // saves on its way out.
+  const { setNewsletterBody } = store;
   useEffect(() => {
-    return () => {
-      if (updateTimerRef.current) {
-        clearTimeout(updateTimerRef.current);
-      }
+    const flush = () => {
+      if (updateTimerRef.current) clearTimeout(updateTimerRef.current);
+      const body = pendingBodyRef.current;
+      if (body === null) return;
+      pendingBodyRef.current = null;
+      sentBodyRef.current = body;
+      isEditorUpdateRef.current = false;
+      setNewsletterBody(body);
     };
-  }, []);
+    const unregister = registerPendingEdit(flush);
+    return () => {
+      flush();
+      unregister();
+    };
+  }, [setNewsletterBody]);
+
+  // Content replaced from outside (Undo, import, Start Over, a loaded set)
+  // wins over held-back typing, which would otherwise overwrite it.
+  useEffect(() => {
+    if (store.newsletterBody === sentBodyRef.current) return;
+    sentBodyRef.current = store.newsletterBody;
+    if (pendingBodyRef.current === null) return;
+    if (updateTimerRef.current) clearTimeout(updateTimerRef.current);
+    pendingBodyRef.current = null;
+    isEditorUpdateRef.current = false;
+  }, [store.newsletterBody]);
 
   // Sync editor when store changes from external source (import, Start Over) (#23)
   useEffect(() => {
@@ -379,7 +410,8 @@ export function NewsletterEditor() {
   const handleClearNewsletter = useCallback(() => {
     const before = {
       heading: store.newsletterHeading,
-      body: store.newsletterBody,
+      // Undo must bring back typing the debounce is still holding, too.
+      body: pendingBodyRef.current ?? store.newsletterBody,
       position: store.newsletterPosition,
       style: { ...store.newsletterStyle },
     };

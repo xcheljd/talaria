@@ -8,10 +8,14 @@ import { useEffect, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { toast } from 'sonner';
 
+import { flushPendingEdits } from '@/lib/pending-edits';
 import { usePromotionStore } from '@/stores/promotion-store';
 import { selectEmailDataSource } from './email-data-source';
 
-/** Debounced auto-save to IndexedDB. */
+/**
+ * Debounced auto-save to localStorage. A save still waiting when the page is
+ * left or closed runs right then instead of being dropped.
+ */
 export function useAutoSave() {
   // Selects exactly the persisted fields: the useShallow slice changes
   // identity only when one of them changes, which is what should trigger
@@ -27,17 +31,23 @@ export function useAutoSave() {
     }))
   );
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const unsavedRef = useRef(false);
 
   // Watch for state changes and trigger debounced save
   useEffect(() => {
-    // Don't auto-save during initialization
-    if (store.isInitializing) return;
+    // Don't auto-save during initialization; a restore replaces unsaved edits.
+    if (store.isInitializing) {
+      unsavedRef.current = false;
+      return;
+    }
 
     if (timerRef.current) {
       clearTimeout(timerRef.current);
     }
 
+    unsavedRef.current = true;
     timerRef.current = setTimeout(() => {
+      unsavedRef.current = false;
       store.persistState();
     }, 500);
 
@@ -47,6 +57,30 @@ export function useAutoSave() {
       }
     };
   }, [store]);
+
+  useEffect(() => {
+    const saveNow = () => {
+      const before = usePromotionStore.getState();
+      if (before.isInitializing) return;
+      flushPendingEdits();
+      const state = usePromotionStore.getState();
+      // Nothing new: don't write, another tab may have saved since.
+      if (!unsavedRef.current && state === before) return;
+      unsavedRef.current = false;
+      void state.persistState();
+    };
+    // Fires on reload, tab close and switching away from the app.
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') saveNow();
+    };
+    window.addEventListener('pagehide', saveNow);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.removeEventListener('pagehide', saveNow);
+      document.removeEventListener('visibilitychange', onHide);
+      saveNow();
+    };
+  }, []);
 }
 
 /**
