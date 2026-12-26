@@ -385,8 +385,12 @@ export function usePreviewActions(emailHTML: string, store: PreviewStore) {
   ]);
 
   const handleGenerateAnyway = useCallback(() => {
+    // The button stays clickable while the dialog fades out, and a small list
+    // is done by then: without this a double-click exports everything twice.
+    if (!showGenerateWarning) return;
+    setShowGenerateWarning(false);
     generateEmailBatches();
-  }, []);
+  }, [showGenerateWarning]);
 
   // Print only the email from the app's own page (see lib/print-email.ts).
   // The previous hidden-iframe print was silently ignored by WKWebView on
