@@ -78,3 +78,6 @@ remotion/output/
 
 # Screenshot capture script
 capture-screenshots.js
+
+# Local PDF samples from the optimizer extraction (large; kept on disk only)
+.extraction-tmp/
