@@ -24,68 +24,17 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
+import { flushPendingEdits } from '@/lib/pending-edits';
+import {
+  MAX_SNAPSHOTS,
+  buildSummary,
+  loadSnapshots,
+  persistSnapshots,
+  type Snapshot,
+} from '@/lib/snapshots';
 import { StorageKeys } from '@/lib/storage-keys';
 
-// ===== Types =====
-
-interface Snapshot {
-  id: string;
-  name: string;
-  timestamp: string;
-  auto: boolean;
-  /** Serialized promotion state JSON */
-  data: string;
-  /** Quick summary of what was in the state */
-  summary: string;
-}
-
-// ===== Constants =====
-
-export const MAX_SNAPSHOTS = 20;
-
 // ===== Helpers =====
-
-export function loadSnapshots(): Snapshot[] {
-  try {
-    const raw = localStorage.getItem(StorageKeys.promotionVersionHistory);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-/** Persist snapshots to localStorage. Returns false on failure (e.g. quota). */
-export function persistSnapshots(snapshots: Snapshot[]): boolean {
-  try {
-    localStorage.setItem(
-      StorageKeys.promotionVersionHistory,
-      JSON.stringify(snapshots)
-    );
-    return true;
-  } catch (error) {
-    console.warn('Failed to persist version history snapshots:', error);
-    return false;
-  }
-}
-
-export function buildSummary(data: string): string {
-  try {
-    const state = JSON.parse(data);
-    const parts: string[] = [];
-    if (state.promoDateRange) parts.push(state.promoDateRange);
-    if (state.promoTitle) parts.push(state.promoTitle);
-    const entryCount = state.promotionEntries?.length ?? 0;
-    if (entryCount > 0) parts.push(`${entryCount} entries`);
-    const hasNewsletter =
-      state.newsletterBody &&
-      state.newsletterBody.trim() !== '' &&
-      state.newsletterBody.trim() !== '<p></p>';
-    if (hasNewsletter) parts.push('newsletter');
-    return parts.join(' · ') || 'Empty state';
-  } catch {
-    return 'Unknown state';
-  }
-}
 
 function formatTimestamp(iso: string): string {
   try {
@@ -164,6 +113,7 @@ export function VersionHistory({ refreshKey = 0 }: { refreshKey?: number }) {
   const handleManualSave = async () => {
     // Flush the debounced auto-save first so the snapshot captures edits
     // made within the last ~500ms, not the stale localStorage copy.
+    flushPendingEdits();
     try {
       await usePromotionStore.getState().persistState();
     } catch {

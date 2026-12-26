@@ -17,17 +17,16 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 
+import { VersionHistory } from '@/components/promotion/VersionHistory';
 import {
-  VersionHistory,
   MAX_SNAPSHOTS,
   loadSnapshots,
   persistSnapshots,
   buildSummary,
-} from '@/components/promotion/VersionHistory';
+} from '@/lib/snapshots';
 import { StorageKeys } from '@/lib/storage-keys';
 import { ProfileProvider } from '@/contexts/ProfileProvider';
 import { ThemeProvider } from '@/contexts/ThemeProvider';
-
 
 // Mock db module
 vi.mock('@/lib/db', () => ({
@@ -138,23 +137,22 @@ describe('VersionHistory', () => {
   describe('component', () => {
     it('renders empty state when no snapshots', () => {
       renderVersionHistory();
-      expect(
-        screen.getByText(/No snapshots yet/)
-      ).toBeInTheDocument();
+      expect(screen.getByText(/No snapshots yet/)).toBeInTheDocument();
     });
 
     it('renders save input and button', () => {
       renderVersionHistory();
-      expect(
-        screen.getByPlaceholderText(/Snapshot name/)
-      ).toBeInTheDocument();
+      expect(screen.getByPlaceholderText(/Snapshot name/)).toBeInTheDocument();
       expect(screen.getByText('Save')).toBeInTheDocument();
     });
 
     it('saves a manual snapshot on button click', async () => {
       const user = userEvent.setup();
       // Seed some state for the snapshot to capture
-      localStorage.setItem(StorageKeys.promotionBuilderState, JSON.stringify({ promoTitle: 'Test' }));
+      localStorage.setItem(
+        StorageKeys.promotionBuilderState,
+        JSON.stringify({ promoTitle: 'Test' })
+      );
 
       renderVersionHistory();
 
@@ -237,7 +235,9 @@ describe('VersionHistory', () => {
       // Click restore
       await user.click(screen.getByText('Restore'));
       // Confirmation should appear
-      expect(screen.getByText(/Current state will be overwritten/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Current state will be overwritten/)
+      ).toBeInTheDocument();
       expect(screen.getByText('Confirm')).toBeInTheDocument();
       expect(screen.getByText('Cancel')).toBeInTheDocument();
     });

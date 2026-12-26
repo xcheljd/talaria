@@ -22,6 +22,7 @@ import {
   NEWSLETTER_FORMAT,
   splitLegacyNewsletterHeading,
 } from '@/lib/html-utils';
+import { snapshotPDFIds } from '@/lib/snapshots';
 import { StorageKeys } from '@/lib/storage-keys';
 import { sanitizePersistedStyles } from '@/lib/promotion-config-schema';
 
@@ -738,7 +739,9 @@ export const usePromotionStore = create<PromotionState>((set, get) => ({
 
   removePDF: async (id: string) => {
     try {
-      await deletePDFFromIndexedDB(id);
+      // A saved version may still need the file; the sweep on load removes it
+      // once none does.
+      if (!snapshotPDFIds().has(id)) await deletePDFFromIndexedDB(id);
     } catch {
       // Non-blocking: state update proceeds even if IndexedDB fails
     }
@@ -749,7 +752,15 @@ export const usePromotionStore = create<PromotionState>((set, get) => ({
 
   clearAllPDFs: async () => {
     try {
-      await clearAllPDFsFromIndexedDB();
+      const keep = snapshotPDFIds();
+      if (keep.size === 0) {
+        await clearAllPDFsFromIndexedDB();
+      } else {
+        const keys = await getAllPDFKeysFromIndexedDB();
+        await Promise.all(
+          keys.filter((k) => !keep.has(k)).map((k) => deletePDFFromIndexedDB(k))
+        );
+      }
     } catch {
       // Non-blocking: state update proceeds even if IndexedDB fails
     }
@@ -987,7 +998,7 @@ export const usePromotionStore = create<PromotionState>((set, get) => ({
       }
 
       // Orphan cleanup: remove IndexedDB blobs no longer referenced by the
-      // restored metadata. Runs once per load instead of on every auto-save.
+      // restored metadata or a saved version. Runs once per load instead of on every auto-save.
       try {
         const allKeys = await getAllPDFKeysFromIndexedDB();
         // Guard the sweep against PDFs attached while the restore's awaited
@@ -996,6 +1007,7 @@ export const usePromotionStore = create<PromotionState>((set, get) => ({
         const currentIds = new Set([
           ...(parsed.attachedPDFs || []).map((p) => p.id),
           ...get().attachedPDFs.map((p) => p.id),
+          ...snapshotPDFIds(),
         ]);
         // Issue the deletes in parallel; allSettled so one failing delete
         // can't abort the rest of the sweep.

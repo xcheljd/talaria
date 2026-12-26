@@ -27,6 +27,7 @@ import {
   getPDFFromIndexedDB,
 } from '@/lib/db';
 import { getStorePhone, getStoreEmail, getDirections } from '@/lib/profile';
+import { StorageKeys } from '@/lib/storage-keys';
 
 // Mock the db module
 vi.mock('@/lib/db', () => ({
@@ -2649,6 +2650,78 @@ describe('promotion store', () => {
       expect(deletePDFFromIndexedDB).toHaveBeenCalledWith('pdf-orphan');
       expect(deletePDFFromIndexedDB).not.toHaveBeenCalledWith('pdf-fresh');
       expect(deletePDFFromIndexedDB).not.toHaveBeenCalledWith('pdf-1');
+    });
+
+    describe('files a saved version still uses', () => {
+      const pdf = (id: string) => ({
+        id,
+        name: `${id}.pdf`,
+        size: 100,
+        type: 'application/pdf',
+        data: `data:${id}`,
+      });
+      const saveVersion = (data: string) =>
+        localStorage.setItem(
+          StorageKeys.promotionVersionHistory,
+          JSON.stringify([{ id: 'v1', data }])
+        );
+      const usesPdf1 = JSON.stringify({ attachedPDFs: [{ id: 'pdf-1' }] });
+
+      it('are kept when the PDF is removed, and others deleted', async () => {
+        saveVersion(usesPdf1);
+        const store = getFreshStore();
+        await store.addPDF(pdf('pdf-1'));
+        await store.addPDF(pdf('pdf-2'));
+        await store.removePDF('pdf-1');
+        await store.removePDF('pdf-2');
+        expect(getFreshStore().attachedPDFs).toHaveLength(0);
+        expect(vi.mocked(deletePDFFromIndexedDB).mock.calls).toEqual([
+          ['pdf-2'],
+        ]);
+      });
+
+      it('are kept when all PDFs are cleared', async () => {
+        saveVersion(usesPdf1);
+        vi.mocked(getAllPDFKeysFromIndexedDB).mockResolvedValue([
+          'pdf-1',
+          'pdf-2',
+        ]);
+        await getFreshStore().clearAllPDFs();
+        expect(clearAllPDFsFromIndexedDB).not.toHaveBeenCalled();
+        expect(vi.mocked(deletePDFFromIndexedDB).mock.calls).toEqual([
+          ['pdf-2'],
+        ]);
+      });
+
+      it('are kept by the cleanup on load', async () => {
+        saveVersion(usesPdf1);
+        localStorage.setItem(
+          StorageKeys.promotionBuilderState,
+          JSON.stringify({ attachedPDFs: [] })
+        );
+        vi.mocked(getAllPDFKeysFromIndexedDB).mockResolvedValue([
+          'pdf-1',
+          'pdf-orphan',
+        ]);
+        await getFreshStore().restoreState();
+        expect(vi.mocked(deletePDFFromIndexedDB).mock.calls).toEqual([
+          ['pdf-orphan'],
+        ]);
+      });
+
+      it('do not depend on every version being readable', async () => {
+        localStorage.setItem(
+          StorageKeys.promotionVersionHistory,
+          JSON.stringify([
+            { id: 'bad', data: '{oops' },
+            { id: 'v1', data: usesPdf1 },
+          ])
+        );
+        const store = getFreshStore();
+        await store.addPDF(pdf('pdf-1'));
+        await store.removePDF('pdf-1');
+        expect(deletePDFFromIndexedDB).not.toHaveBeenCalled();
+      });
     });
 
     it('removePDF still updates state when IndexedDB throws', async () => {
