@@ -32,10 +32,12 @@ if (typeof Element !== 'undefined' && !Element.prototype.getClientRects) {
   Element.prototype.getClientRects = () => emptyDomRectList;
 }
 
-// jsdom does not implement window.matchMedia. Stub it to a no-op that always
-// reports "no match" so helpers like prefersReducedMotion() don't throw.
-if (typeof window !== 'undefined' && !window.matchMedia) {
+// Stub window.matchMedia to always report "no match", so tests get the mobile
+// layout by default. jsdom 31.1+ ships a real one that matches its 1024px
+// window, so this must override it rather than only fill a gap.
+if (typeof window !== 'undefined') {
   Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
     writable: true,
     value: (query) => ({
       matches: false,
