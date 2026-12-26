@@ -1,7 +1,8 @@
 /**
  * VersionHistory — Auto-save snapshots with browseable restore list.
  *
- * Stores up to 20 snapshots of promotion state in localStorage.
+ * Stores up to 20 snapshots of promotion state in localStorage; auto-saves are
+ * dropped before named ones (see addSnapshot).
  * Users can manually save named snapshots or restore from any point.
  */
 
@@ -26,7 +27,7 @@ import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { cn } from '@/lib/utils';
 import { flushPendingEdits } from '@/lib/pending-edits';
 import {
-  MAX_SNAPSHOTS,
+  addSnapshot,
   buildSummary,
   loadSnapshots,
   persistSnapshots,
@@ -101,7 +102,7 @@ export function VersionHistory({ refreshKey = 0 }: { refreshKey?: number }) {
       };
 
       setSnapshots((prev) => {
-        const updated = [snapshot, ...prev].slice(0, MAX_SNAPSHOTS);
+        const updated = addSnapshot(snapshot, prev);
         persistSnapshots(updated);
         return updated;
       });
