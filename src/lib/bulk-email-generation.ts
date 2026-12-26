@@ -17,7 +17,7 @@ import {
   tokenizeEmailList,
   resolvePromoSubject,
   createBCCBatchEML,
-  generateZipFilenameFromHTML,
+  batchFilenamePrefix,
   type PDFAttachment,
 } from '@/lib/emailUtils';
 import { generatePromotionEmailHTML } from '@/lib/promotion-email-html';
@@ -139,6 +139,10 @@ export async function generateEmailBatches(): Promise<boolean> {
 
     const emailFormat = getRecommendedFormat();
     const useDialog = getSaveAsDialog();
+    const filenamePrefix = batchFilenamePrefix(
+      store.promoDateRange,
+      store.promoYear
+    );
 
     // For individual format with Save As enabled: pick the destination folder
     // once before generating so the user isn't prompted per-file.
@@ -166,17 +170,19 @@ export async function generateEmailBatches(): Promise<boolean> {
           batch,
           pdfAttachments,
           emailFormat,
-          i + 1
+          i + 1,
+          filenamePrefix
         );
         zip.file(emlContent.filename, emlContent.data);
       }
 
       setBulkState(true, 'Zipping...');
       const zipBlob = await zip.generateAsync({ type: 'blob' });
-      const zipFilename =
-        generateZipFilenameFromHTML(htmlContent) ||
-        'promotion-email-batches.zip';
-      await saveBlob(zipBlob, zipFilename, { dialog: useDialog });
+      const savedPath = await saveBlob(zipBlob, `${filenamePrefix}.zip`, {
+        dialog: useDialog,
+      });
+      // Desktop: no path means the user cancelled the Save As dialog.
+      if (savedPath === null && isInTauri()) return false;
     } else {
       // Download individual files
       for (let i = 0; i < batches.length; i++) {
@@ -188,7 +194,8 @@ export async function generateEmailBatches(): Promise<boolean> {
           batch,
           pdfAttachments,
           emailFormat,
-          i + 1
+          i + 1,
+          filenamePrefix
         );
 
         const blob = new Blob([emlContent.data as BlobPart], {

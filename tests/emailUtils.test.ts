@@ -9,9 +9,8 @@ import {
   isValidEmail,
   parseEmailList,
   createEMLFile,
-  extractDateRangeFromHTML,
   formatDateRangeForFilename,
-  generateZipFilenameFromHTML,
+  batchFilenamePrefix,
   createBCCBatchEML,
   type PDFAttachment,
 } from '../src/lib/emailUtils';
@@ -279,40 +278,6 @@ describe('emailUtils', () => {
     });
   });
 
-  describe('extractDateRangeFromHTML', () => {
-    it('extracts date range from HTML content with matching pattern', () => {
-      // The function searches for text BEFORE "While Supplies Last" then uses
-      // a regex that includes "While Supplies Last" as a terminator.
-      // The input must contain the full pattern including "While Supplies Last"
-      // after the searched-backward portion. We test with a longer string where
-      // the date appears within 200 chars before "While Supplies Last".
-      const text =
-        'Some header text. January 15 - January 22, 2025 • While Supplies Last';
-      const result = extractDateRangeFromHTML(text);
-      // Note: The original code extracts substring BEFORE "While Supplies Last"
-      // but the regex requires "While Supplies Last" at end, so this returns null
-      // This matches the original JS behavior (pre-existing code issue)
-      expect(result).toBeNull();
-    });
-
-    it('extracts date range when "While Supplies Last" appears in full HTML context', () => {
-      // Test with HTML that includes the full pattern the regex expects
-      const html =
-        '<p>Sale Event</p><p>January 15, 2025 • While Supplies Last</p>';
-      const result = extractDateRangeFromHTML(html);
-      // Same issue: regex can't match because searchText excludes "While Supplies Last"
-      expect(result).toBeNull();
-    });
-
-    it('returns null for content without date range', () => {
-      expect(extractDateRangeFromHTML('<p>No dates here</p>')).toBeNull();
-    });
-
-    it('returns null for empty content', () => {
-      expect(extractDateRangeFromHTML('')).toBeNull();
-    });
-  });
-
   describe('formatDateRangeForFilename', () => {
     it('formats date range with month abbreviations', () => {
       const result = formatDateRangeForFilename(
@@ -326,23 +291,40 @@ describe('emailUtils', () => {
       expect(result).toBe('Mar1.2025');
     });
 
+    it.each([
+      ['March 4 - 10', 'Mar4-Mar10.2026'],
+      ['March 28 - April 2', 'Mar28-Apr2.2026'],
+      ['Saturday, March 4th', 'Mar4.2026'],
+      ['March 4', 'Mar4.2026'],
+    ])('reads the date picker format %s', (range, expected) => {
+      expect(formatDateRangeForFilename(range, '2026')).toBe(expected);
+    });
+
     it('returns empty for empty input', () => {
       expect(formatDateRangeForFilename('')).toBe('');
     });
   });
 
-  describe('generateZipFilenameFromHTML', () => {
-    it('generates filename with fallback date when date range cannot be extracted', () => {
-      // extractDateRangeFromHTML returns null due to substring/regex mismatch
-      // (pre-existing behavior from vanilla JS), so fallback date is used
-      const text = 'January 15 - January 22, 2025 • While Supplies Last';
-      const result = generateZipFilenameFromHTML(text);
-      expect(result).toMatch(/^promo-batch\.\d{4}-\d{2}-\d{2}\.zip$/);
+  describe('batchFilenamePrefix', () => {
+    const now = new Date(2026, 2, 1, 9, 5, 7);
+
+    it('carries the promo dates and the time of the export', () => {
+      expect(batchFilenamePrefix('March 4 - 10', '2026', now)).toBe(
+        'promo-batch.Mar4-Mar10.2026.20260301-090507'
+      );
     });
 
-    it('generates filename with fallback date', () => {
-      const result = generateZipFilenameFromHTML('no dates here');
-      expect(result).toMatch(/^promo-batch\.\d{4}-\d{2}-\d{2}\.zip$/);
+    it('differs between two exports of the same promo', () => {
+      const later = new Date(2026, 2, 1, 9, 5, 8);
+      expect(batchFilenamePrefix('March 4 - 10', '2026', now)).not.toBe(
+        batchFilenamePrefix('March 4 - 10', '2026', later)
+      );
+    });
+
+    it('still works without promo dates', () => {
+      expect(batchFilenamePrefix('', '', now)).toBe(
+        'promo-batch.20260301-090507'
+      );
     });
   });
 

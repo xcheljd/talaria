@@ -31,7 +31,7 @@ import {
   resolvePromoSubject,
 } from '@/lib/emailUtils';
 import { getRecommendedFormat } from '@/lib/ui-utils';
-import { saveBlob, getSaveAsDialog } from '@/lib/file-save';
+import { saveBlob, getSaveAsDialog, isInTauri } from '@/lib/file-save';
 import { getStoreEmail } from '@/lib/profile';
 import {
   generateEmailBatches,
@@ -70,9 +70,9 @@ export type PreviewStore = ReturnType<typeof selectPreviewStore>;
 
 // ===== Download Helpers =====
 
-function promoDraftDateSuffix(dateRange: string): string {
+function promoDraftDateSuffix(dateRange: string, year: string): string {
   if (dateRange) {
-    const formatted = formatDateRangeForFilename(dateRange);
+    const formatted = formatDateRangeForFilename(dateRange, year);
     if (formatted) return formatted;
   }
   const d = new Date();
@@ -81,8 +81,11 @@ function promoDraftDateSuffix(dateRange: string): string {
   return `${d.getFullYear()}-${mm}-${dd}`;
 }
 
-async function downloadBlob(blob: Blob, filename: string): Promise<void> {
-  await saveBlob(blob, filename, { dialog: getSaveAsDialog() });
+/** Returns false when the user cancelled the desktop Save As dialog. */
+async function downloadBlob(blob: Blob, filename: string): Promise<boolean> {
+  const path = await saveBlob(blob, filename, { dialog: getSaveAsDialog() });
+  // In the browser the path is always null, so it only means "cancelled" here.
+  return path !== null || !isInTauri();
 }
 
 // ===== Hook =====
@@ -139,10 +142,16 @@ export function usePreviewActions(emailHTML: string, store: PreviewStore) {
       const blob = new Blob([emlContent], {
         type: 'message/rfc822',
       });
-      const suffix = promoDraftDateSuffix(store.promoDateRange);
+      const suffix = promoDraftDateSuffix(
+        store.promoDateRange,
+        store.promoYear
+      );
       const extension = getRecommendedFormat();
-      await downloadBlob(blob, `promo-email-draft.${suffix}.${extension}`);
-      toast.success('Email draft downloaded');
+      const saved = await downloadBlob(
+        blob,
+        `promo-email-draft.${suffix}.${extension}`
+      );
+      if (saved) toast.success('Email draft downloaded');
     } catch (error) {
       console.error('Download draft error:', error);
       toast.error('Failed to download email draft');
@@ -153,6 +162,7 @@ export function usePreviewActions(emailHTML: string, store: PreviewStore) {
     store.promoTitle,
     store.attachedPDFs,
     store.promoDateRange,
+    store.promoYear,
   ]);
 
   // Download HTML
@@ -163,10 +173,10 @@ export function usePreviewActions(emailHTML: string, store: PreviewStore) {
     }
 
     const blob = new Blob([emailHTML], { type: 'text/html' });
-    const suffix = promoDraftDateSuffix(store.promoDateRange);
-    await downloadBlob(blob, `promo-email-draft.${suffix}.html`);
-    toast.success('HTML file downloaded');
-  }, [emailHTML, store.promoDateRange]);
+    const suffix = promoDraftDateSuffix(store.promoDateRange, store.promoYear);
+    const saved = await downloadBlob(blob, `promo-email-draft.${suffix}.html`);
+    if (saved) toast.success('HTML file downloaded');
+  }, [emailHTML, store.promoDateRange, store.promoYear]);
 
   // Start Over
   const handleStartOver = useCallback(() => {
@@ -200,11 +210,11 @@ export function usePreviewActions(emailHTML: string, store: PreviewStore) {
 
       const jsonStr = JSON.stringify(config, null, 2);
       const blob = new Blob([jsonStr], { type: 'application/json' });
-      await downloadBlob(
+      const saved = await downloadBlob(
         blob,
         `promotion-template-${new Date().toISOString().split('T')[0]}.json`
       );
-      toast.success('Config exported successfully');
+      if (saved) toast.success('Config exported successfully');
     } catch (error) {
       console.error('Export config error:', error);
       toast.error('Failed to export config');

@@ -18,7 +18,12 @@ import {
 } from '../src/lib/bulk-email-generation';
 import { StorageKeys } from '../src/lib/storage-keys';
 import { usePromotionStore } from '../src/stores/promotion-store';
-import { saveBlob } from '../src/lib/file-save';
+import {
+  saveBlob,
+  getSaveAsDialog,
+  isInTauri,
+  pickFolder,
+} from '../src/lib/file-save';
 import { toast } from 'sonner';
 
 vi.mock('../src/lib/file-save', () => ({
@@ -200,5 +205,48 @@ describe('generateEmailBatches', () => {
     expect(result).toBe(false);
     expect(toast.error).toHaveBeenCalledOnce();
     expect(usePromotionStore.getState().bulkEmailGenerating).toBe(false);
+  });
+
+  it('reports nothing saved when the zip Save As dialog is cancelled', async () => {
+    vi.mocked(isInTauri).mockReturnValue(true);
+    vi.mocked(saveBlob).mockResolvedValueOnce(null);
+    localStorage.setItem(StorageKeys.bulkEmailDownloadFormat, 'zip');
+    usePromotionStore.setState({ bulkEmailRecipients: 'a@b.com' });
+    expect(await generateEmailBatches()).toBe(false);
+    vi.mocked(isInTauri).mockReturnValue(false);
+  });
+
+  it('splits batches into the picked folder under one name per export', async () => {
+    vi.mocked(isInTauri).mockReturnValue(true);
+    vi.mocked(getSaveAsDialog).mockReturnValue(true);
+    localStorage.setItem(StorageKeys.bulkEmailBatchSize, '50');
+    usePromotionStore.setState({
+      promoDateRange: 'March 4 - 10',
+      promoYear: '2026',
+      bulkEmailRecipients: Array.from(
+        { length: 120 },
+        (_, i) => `p${i}@example.com`
+      ).join('\n'),
+    });
+
+    expect(await generateEmailBatches()).toBe(true);
+
+    expect(pickFolder).toHaveBeenCalledOnce();
+    const calls = vi.mocked(saveBlob).mock.calls;
+    expect(calls).toHaveLength(3);
+    const names = calls.map((c) => c[1]);
+    const prefix = names[0].replace(/-001\.\w+$/, '');
+    expect(prefix).toMatch(/^promo-batch\.Mar4-Mar10\.2026\.\d{8}-\d{6}$/);
+    expect(names.every((n) => n.startsWith(prefix))).toBe(true);
+    expect(calls.every((c) => c[2]?.folder === '/tmp')).toBe(true);
+    const texts = await Promise.all(calls.map((c) => c[0].text()));
+    const recipients = texts.flatMap(
+      (t) => t.match(/p\d+@example\.com/g) ?? []
+    );
+    expect(new Set(recipients).size).toBe(120);
+    expect(recipients).toHaveLength(120);
+
+    vi.mocked(isInTauri).mockReturnValue(false);
+    vi.mocked(getSaveAsDialog).mockReturnValue(false);
   });
 });

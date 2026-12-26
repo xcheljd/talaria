@@ -365,29 +365,15 @@ export async function createEMLFile(
   return eml;
 }
 
-// Extract date range from HTML content
-export function extractDateRangeFromHTML(htmlContent: string): string | null {
-  if (!htmlContent) return null;
-
-  const whileSuppliesLastIndex = htmlContent.indexOf('While Supplies Last');
-  if (whileSuppliesLastIndex === -1) return null;
-
-  const searchStart = Math.max(0, whileSuppliesLastIndex - 200);
-  const searchText = htmlContent.substring(searchStart, whileSuppliesLastIndex);
-
-  const match = searchText.match(
-    /([A-Za-z]+\s+\d+(?:\s*-\s*[A-Za-z]+\s+\d+)?),\s*(\d{4})\s*•\s*While Supplies Last/
-  );
-
-  if (match) {
-    return `${match[1]}, ${match[2]}`;
-  }
-
-  return null;
-}
-
-// Format date range for filenames
-export function formatDateRangeForFilename(dateRangeText: string): string {
+/**
+ * Format a promo date range for filenames. Reads every format the date picker
+ * writes ("March 4", "March 4 - 10", "March 28 - April 2",
+ * "Saturday, March 4th"); the year may be passed separately.
+ */
+export function formatDateRangeForFilename(
+  dateRangeText: string,
+  promoYear = ''
+): string {
   if (!dateRangeText) return '';
 
   const monthMap: Record<string, string> = {
@@ -405,41 +391,45 @@ export function formatDateRangeForFilename(dateRangeText: string): string {
     December: 'Dec',
   };
 
-  const rangeMatch = dateRangeText.match(
-    /^([A-Za-z]+)\s+(\d+)(?:\s*-\s*([A-Za-z]+)\s+(\d+))?,?\s*(\d{4})$/
-  );
+  const rangeMatch = dateRangeText
+    .trim()
+    .match(
+      /^(?:[A-Za-z]+,\s*)?([A-Za-z]+)\s+(\d+)(?:st|nd|rd|th)?(?:\s*-\s*(?:([A-Za-z]+)\s+)?(\d+))?(?:,?\s*(\d{4}))?$/
+    );
 
   if (rangeMatch) {
-    const [, startMonth, startDay, endMonth, endDay, year] = rangeMatch;
-
-    const startMonthAbbrev = monthMap[startMonth] || startMonth.substring(0, 3);
-    const endMonthAbbrev = endMonth
-      ? monthMap[endMonth] || endMonth.substring(0, 3)
-      : startMonthAbbrev;
-
-    if (endMonth && endDay) {
-      return `${startMonthAbbrev}${startDay}-${endMonthAbbrev}${endDay}.${year}`;
-    } else {
-      return `${startMonthAbbrev}${startDay}.${year}`;
-    }
+    const [, startMonth, startDay, endMonth, endDay, textYear] = rangeMatch;
+    const abbrev = (month: string) => monthMap[month] || month.substring(0, 3);
+    const start = `${abbrev(startMonth)}${startDay}`;
+    const end = endDay ? `-${abbrev(endMonth || startMonth)}${endDay}` : '';
+    const year = textYear || promoYear.replace(/[^\d-]/g, '');
+    return `${start}${end}${year ? `.${year}` : ''}`;
   }
 
   return dateRangeText.replace(/[^a-zA-Z0-9]/g, '').substring(0, 20);
 }
 
-// Generate ZIP filename from HTML content
-export function generateZipFilenameFromHTML(htmlContent: string): string {
-  const dateRange = extractDateRangeFromHTML(htmlContent);
-
-  if (dateRange) {
-    const formattedRange = formatDateRangeForFilename(dateRange);
-    return `promo-batch.${formattedRange}.zip`;
-  } else {
-    const today = new Date();
-    const month = String(today.getMonth() + 1).padStart(2, '0');
-    const day = String(today.getDate()).padStart(2, '0');
-    return `promo-batch.${today.getFullYear()}-${month}-${day}.zip`;
-  }
+/**
+ * Shared name for every file of one bulk export: promo dates plus the time of
+ * the export. The time keeps a new export from overwriting an earlier one, and
+ * from mixing with its leftovers when it has fewer batches.
+ */
+export function batchFilenamePrefix(
+  dateRange: string,
+  promoYear: string,
+  now: Date = new Date()
+): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp =
+    `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}` +
+    `-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return [
+    'promo-batch',
+    formatDateRangeForFilename(dateRange, promoYear),
+    stamp,
+  ]
+    .filter(Boolean)
+    .join('.');
 }
 
 // Create BCC batch EML file for bulk email operations
@@ -449,7 +439,8 @@ export function createBCCBatchEML(
   recipients: string[],
   pdfAttachments: PDFAttachment[],
   format: 'eml' | 'emltpl',
-  batchNumber: number = 1
+  batchNumber: number = 1,
+  filenamePrefix: string = 'promo-batch'
 ): BCCBatchEMLResult {
   // RFC 5322 §3.4 - Validate email addresses in BCC recipients
   const validRecipients = recipients.filter((email) => {
@@ -569,6 +560,6 @@ export function createBCCBatchEML(
   return {
     format,
     data: new TextEncoder().encode(emlContent),
-    filename: `promo-batch-${paddedBatchNumber}.${format}`,
+    filename: `${filenamePrefix}-${paddedBatchNumber}.${format}`,
   };
 }
