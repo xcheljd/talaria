@@ -35,7 +35,7 @@ base64 = "0.22"
 # own dependency tree (lopdf, mozjpeg, rayon, flate2, zopfli, subsetter,
 # fax, dicom-toolkit-jpeg2000) is picamatl's problem now.
 # Pure Rust, no network calls, dual MIT OR Apache-2.0.
-picamatl = "0.4.3"
+picamatl = "0.4.7"
 
 [dev-dependencies]
 # tests/generate_fixture.rs builds the committed fixture PDF directly with
