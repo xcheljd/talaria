@@ -20,6 +20,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { VersionHistory } from '@/components/promotion/VersionHistory';
 import {
   MAX_SNAPSHOTS,
+  addSnapshot,
   loadSnapshots,
   persistSnapshots,
   buildSummary,
@@ -323,19 +324,54 @@ describe('VersionHistory', () => {
       expect(screen.getByText('Manual save')).toBeInTheDocument();
     });
 
-    it('respects MAX_SNAPSHOTS limit', () => {
-      const snapshots = Array.from({ length: MAX_SNAPSHOTS + 5 }, (_, i) => ({
-        id: `snap-${i}`,
-        name: `Snap ${i}`,
+    describe('when the list is full', () => {
+      const make = (id: string, auto: boolean) => ({
+        id,
+        name: id,
         timestamp: new Date().toISOString(),
-        auto: false,
+        auto,
         data: '{}',
         summary: 'test',
-      }));
-      persistSnapshots(snapshots);
-      // persistSnapshots doesn't enforce limit, but saveSnapshot does
-      // Just verify we can load more than MAX
-      expect(loadSnapshots()).toHaveLength(MAX_SNAPSHOTS + 5);
+      });
+      const many = (n: number, prefix: string, auto: boolean) =>
+        Array.from({ length: n }, (_, i) => make(`${prefix}-${i}`, auto));
+      const ids = (list: { id: string }[]) => list.map((s) => s.id);
+
+      it('drops the oldest auto-save and keeps older named versions', () => {
+        const autos = many(MAX_SNAPSHOTS - 1, 'auto', true);
+        const list = addSnapshot(make('new', true), [
+          ...autos,
+          make('named', false),
+        ]);
+        expect(ids(list)).toEqual(['new', ...ids(autos.slice(0, -1)), 'named']);
+      });
+
+      it('still keeps the newest auto-save next to a full set of named ones', () => {
+        const named = many(MAX_SNAPSHOTS, 'named', false);
+        const list = addSnapshot(make('new', true), [
+          make('old', true),
+          ...named,
+        ]);
+        expect(ids(list)).toEqual(['new', ...ids(named)]);
+      });
+
+      it('drops the oldest named version only when 20 newer ones exist', () => {
+        const named = many(MAX_SNAPSHOTS, 'named', false);
+        const list = addSnapshot(make('new', false), named);
+        expect(ids(list)).toEqual(['new', ...ids(named.slice(0, -1))]);
+      });
+
+      it('saving from the card keeps an old named version', async () => {
+        const user = userEvent.setup();
+        persistSnapshots([
+          ...many(MAX_SNAPSHOTS - 1, 'auto', true),
+          make('named', false),
+        ]);
+        renderVersionHistory();
+        await user.click(screen.getByText('Save'));
+        expect(loadSnapshots()).toHaveLength(MAX_SNAPSHOTS);
+        expect(ids(loadSnapshots())).toContain('named');
+      });
     });
   });
 });

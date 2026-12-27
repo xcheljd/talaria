@@ -48,6 +48,24 @@ export function persistSnapshots(snapshots: Snapshot[]): boolean {
   }
 }
 
+/**
+ * Add a version (newest first) and trim the list. Versions the user named come
+ * first: they take up to MAX_SNAPSHOTS places and auto-saves share what is
+ * left. The newest auto-save always stays, as a safety net.
+ */
+export function addSnapshot(
+  snapshot: Snapshot,
+  existing: Snapshot[]
+): Snapshot[] {
+  const all = [snapshot, ...existing];
+  const named = all.filter((s) => !s.auto).slice(0, MAX_SNAPSHOTS);
+  const autos = all
+    .filter((s) => s.auto)
+    .slice(0, Math.max(1, MAX_SNAPSHOTS - named.length));
+  const keep = new Set([...named, ...autos]);
+  return all.filter((s) => keep.has(s));
+}
+
 export function buildSummary(data: string): string {
   try {
     const state = JSON.parse(data);

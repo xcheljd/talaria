@@ -39,7 +39,7 @@ import {
   loadSnapshots,
   persistSnapshots,
   buildSummary,
-  MAX_SNAPSHOTS,
+  addSnapshot,
 } from '@/lib/snapshots';
 import { StorageKeys } from '@/lib/storage-keys';
 import { generatePromotionEmailHTML } from '@/lib/promotion-email-html';
@@ -147,7 +147,7 @@ export function PromotionPage() {
           data,
           summary: buildSummary(data),
         };
-        const updated = [snapshot, ...existing].slice(0, MAX_SNAPSHOTS);
+        const updated = addSnapshot(snapshot, existing);
         if (persistSnapshots(updated)) {
           setVersionRefreshKey((k) => k + 1);
           toast.info('Auto-saved snapshot', { duration: 2000 });
