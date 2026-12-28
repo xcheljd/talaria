@@ -230,7 +230,7 @@ export function StoreInfoFields({ form }: StoreInfoFieldsProps) {
             <FormLabel>Store Directions / Location Notes (optional)</FormLabel>
             <FormControl>
               <ClearableInput
-                placeholder="e.g., Entrance E, near Polo Ralph Lauren"
+                placeholder="e.g., Entrance E, near the food court"
                 value={field.value}
                 onChange={field.onChange}
                 onBlur={field.onBlur}
