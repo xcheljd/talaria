@@ -59,7 +59,7 @@ const MANAGEMENT_PROFILE: UserProfile = {
   storeEmail: 'orlando@acme.com',
   storeHours: 'Mon-Sat: 10AM-8PM, Sun: 11AM-7PM',
   storePlusCode: 'ABC123',
-  storeDirections: 'Entrance E, near Polo Ralph Lauren',
+  storeDirections: 'Entrance E, near the food court',
 };
 
 function resetStore() {

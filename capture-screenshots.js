@@ -8,18 +8,17 @@ const outDir = 'docs/screenshots';
 // profile — example.com domains and 555 numbers only — so the capture shows
 // the real builder instead of the redirect target.
 const DEMO_PROFILE = {
-  companyName: 'Solstice Optics',
-  storeName: 'Solstice Optics — Summerlin',
-  storeLocation: 'Downtown Summerlin',
-  storeAddress: '1980 Festival Plaza Dr, Las Vegas, NV 89135',
-  storeDirections: 'Festival Plaza Dr, across from the Downtown Summerlin fountain',
-  storePhone: '(702) 555-0187',
-  storeEmail: 'hello@solsticeoptics.example.com',
+  companyName: 'Fernlight Eyewear',
+  storeLocation: 'Example Town Center',
+  storeAddress: '123 Example Street, Anytown, USA 00000',
+  storeDirections: 'Entrance B, next to the food court',
+  storePhone: '(555) 555-0187',
+  storeEmail: 'hello@fernlight.example',
   storeHours: 'Mon–Sat 10am–7pm, Sun 11am–5pm',
   productNoun: 'sunglass',
   productNounPlural: 'sunglasses',
-  brandKeywords: ['Solstice', 'Polaré', 'Aviator Classic'],
-  collectionKeywords: ['Coastal', 'Glacier', 'Sport'],
+  brandKeywords: ['Fernlight', 'Quillmere'],
+  collectionKeywords: ['Coastal', 'Glacier', 'Harbor'],
 };
 
 // A filled-in promotion so the builder screenshot shows a real email instead of
@@ -30,45 +29,36 @@ const DEMO_PROFILE = {
 // `emailPalette` are deliberately omitted — restoreState's sanitizer falls back
 // to the app defaults, so the capture shows the stock palette.
 //
-// Everything here is invented: "Solstice Optics" and "Polaré" are not real
-// brands, the address is a placeholder, phones are 555 and mail is .example.com.
+// Each entry is one brand-level offer: line = brand + discount, collections =
+// what it covers, callout = a highlight.
+//
+// Everything here is invented: the brands, the shopping center and the address
+// are placeholders, phones are 555 and mail is .example. Keep it that way.
 const DEMO_PROMOTION = {
-  promoDateRange: 'June 1 - 14',
-  promoYear: '2026',
+  promoDateRange: 'June 5 - 18',
+  promoYear: '2027',
   promoTitle: 'Summer Shades Event',
   promotionEntries: [
     {
       id: 1,
-      line: 'Polaré Aviator Classic — polarized, $129',
-      collections: 'Coastal',
-      callout: '2 for $180',
+      line: 'FERNLIGHT - 40% OFF',
+      collections: 'Coastal, Glacier',
+      callout: 'Polarized lenses included',
     },
     {
       id: 2,
-      line: 'Solstice Glacier Shield — mirrored lens, $149',
-      collections: 'Glacier',
-      callout: '30% off',
+      line: 'FERNLIGHT - 60% OFF',
+      collections: 'Dune, Summit',
+      callout: 'Final Sale',
     },
     {
       id: 3,
-      line: 'Solstice Dune Runner — sport wrap, $119',
-      collections: 'Sport',
-      callout: 'Buy one, get one 50% off',
-    },
-    {
-      id: 4,
-      line: 'Polaré Harbor Round — gradient tint, $99',
-      collections: 'Coastal',
-      callout: 'Free lens care kit',
-    },
-    {
-      id: 5,
-      line: 'Solstice Summit Shield — photochromic, $169',
-      collections: 'Glacier, Sport',
-      callout: '$25 off',
+      line: 'QUILLMERE - 30% OFF',
+      collections: 'Harbor, Meadow, Drift',
+      callout: '',
     },
   ],
-  specialHours: [{ id: 1, day: 'Saturday, June 6', hours: '9am – 8pm' }],
+  specialHours: [{ id: 1, day: 'Saturday, June 5', hours: '9am – 8pm' }],
   // The `autoField` lines are regenerated from the profile on load
   // (refreshAutoLines), so the seeded text below is only a placeholder for the
   // rendered "Email …" / "Call … for availability" / "Find us at …" lines.
@@ -82,7 +72,7 @@ const DEMO_PROMOTION = {
     },
     {
       id: 2,
-      text: 'Email hello@solsticeoptics.example.com',
+      text: 'Email hello@fernlight.example',
       bold: false,
       italic: false,
       underline: false,
@@ -90,7 +80,7 @@ const DEMO_PROMOTION = {
     },
     {
       id: 3,
-      text: 'Call (702) 555-0187 for availability',
+      text: 'Call (555) 555-0187 for availability',
       bold: false,
       italic: false,
       underline: false,
@@ -100,14 +90,14 @@ const DEMO_PROMOTION = {
   importantNotesItems: [
     {
       id: 1,
-      text: 'Event pricing is in store only, June 1–14. Prescription lenses quoted separately.',
+      text: 'Event pricing is in store only, June 5–18. Prescription lenses quoted separately.',
       bold: false,
       italic: false,
       underline: false,
     },
     {
       id: 2,
-      text: 'Find us at Festival Plaza Dr',
+      text: 'Find us at Entrance B',
       bold: false,
       italic: false,
       underline: false,
@@ -116,11 +106,10 @@ const DEMO_PROMOTION = {
   ],
   attachedPDFs: [],
   generatedSubjectLines: [
-    'Summer Shades Event — polarized favorites, June 1-14',
-    'Two weeks only: Solstice & Polaré at event pricing',
-    'Coastal, Glacier & Sport — the Summer Shades Event starts June 1',
+    'Summer Shades Event: Up to 60% OFF',
+    'Fernlight: Up to 60% OFF',
   ],
-  selectedSubjectLine: 'Summer Shades Event — polarized favorites, June 1-14',
+  selectedSubjectLine: 'Summer Shades Event: Up to 60% OFF',
   preheaderText: 'Polarized favorites, event pricing',
   newsletterHeading: 'Newsletter',
   newsletterBody: '',
@@ -134,9 +123,13 @@ const DEMO_PROMOTION = {
   const page = await context.newPage();
   const screenshots = [];
 
-  const capture = async (path, name) => {
+  const capture = async (path, name, prepare) => {
     await page.goto(url + path);
     await page.waitForTimeout(2000);
+    if (!page.url().includes(path)) {
+      throw new Error(path + ' redirected to ' + page.url());
+    }
+    if (prepare) await prepare();
     await page.screenshot({ path: outDir + '/' + name, fullPage: false });
     screenshots.push(name);
     console.log('Captured: ' + name + ' (url: ' + page.url() + ')');
@@ -145,7 +138,7 @@ const DEMO_PROMOTION = {
   try {
     // Seed the profile (opens the builder's gate) and the builder state (fills
     // the preview) for every navigation, so both captures tell the same
-    // Solstice Optics story.
+    // Fernlight Eyewear story.
     await context.addInitScript((seed) => {
       localStorage.setItem('userProfile', JSON.stringify(seed.profile));
       localStorage.setItem(
@@ -156,15 +149,15 @@ const DEMO_PROMOTION = {
 
     await capture('/settings', 'profile-settings.png');
 
-    await capture('/promotion', 'promotion-builder.png');
-    if (!page.url().includes('/promotion')) {
-      throw new Error(
-        'Profile gate still closed: /promotion redirected to ' +
-          page.url() +
-          ' — the seeded `userProfile` localStorage key was not picked up.'
-      );
-    }
-
+    // Show the discount editor next to the email it produces.
+    await capture('/promotion', 'promotion-builder.png', async () => {
+      await page.getByTestId('toolbar-icon-discountEntriesCard').click();
+      await page
+        .locator('[data-card-id="discountEntriesCard"]')
+        .waitFor({ state: 'visible' });
+      await page.mouse.move(640, 5);
+      await page.waitForTimeout(800);
+    });
     // The preview iframe renders a placeholder until the store hydrates a
     // non-empty promoDateRange — assert we captured a real email, not that.
     const previewText = await page
@@ -178,9 +171,9 @@ const DEMO_PROMOTION = {
           '— check it against PromotionPersistedState in src/stores/promotion-store.ts.'
       );
     }
-    if (!previewText.includes('SOLSTICE OPTICS')) {
+    if (!previewText.includes('FERNLIGHT - 40% OFF')) {
       throw new Error(
-        'Preview rendered without the seeded store name; got: ' +
+        'Preview rendered without the seeded offers; got: ' +
           previewText.slice(0, 200)
       );
     }
