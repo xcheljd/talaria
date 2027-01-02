@@ -2587,9 +2587,9 @@ dependencies = [
 
 [[package]]
 name = "picamatl"
-version = "0.4.8"
+version = "0.4.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "21b6c51fe49ea6cee039b0c669e2a6de95fc9f5b5ab7114859fc4d6e75fb3442"
+checksum = "b07bdea855dd9b297aa7ada56c1449169e9046ccccd87d35447b36fbd13b97fb"
 dependencies = [
  "clap",
  "dicom-toolkit-jpeg2000",
