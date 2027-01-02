@@ -47,7 +47,8 @@ export function dataURLByteSize(dataURL: string): number {
  * picamatl — PDF size optimization (Tauri-backed).
  *
  * Wraps the `picamatl_optimize` IPC command, which downsamples over-resolution
- * embedded JPEGs via the Rust `picamatl` module. Fail-safe by contract: on any
+ * images via the Rust `picamatl` crate (settings: `optimize_options` in
+ * src-tauri/src/lib.rs). Fail-safe by contract: on any
  * error, outside Tauri, or when the backend can't shrink the file, the
  * original data URL is returned unchanged.
  *

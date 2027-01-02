@@ -311,6 +311,34 @@ async fn save_file_as(
     }
 }
 
+/// picamatl settings for PDFs that travel as email attachments: smaller than the
+/// library defaults, with lettering kept as sharp. Everything that matters is
+/// spelled out, because picamatl may retune its defaults and presets.
+fn optimize_options(
+    strip_accessibility: bool,
+    pack_object_streams: bool,
+) -> picamatl::OptimizeOptions {
+    picamatl::OptimizeOptions::default()
+        .with_strip_accessibility(strip_accessibility)
+        .with_pack_object_streams(pack_object_streams)
+        // Photos: screen resolution. Going lower (the `email` preset's 110)
+        // visibly softens product shots for little gain.
+        .with_target_dpi(130.0)
+        .with_jpeg_quality(72)
+        // Charts and scanned text: higher, or small lettering turns to mush.
+        .with_figure_dpi(195.0)
+        .with_text_dpi(150.0)
+        // Losslessly stored graphics may become JPEG when that is smaller.
+        .with_allow_lossy_reencode(true)
+        // No visible effect: tighter storage, and hidden data dropped (XMP
+        // metadata, and the editable artwork design apps leave in the file).
+        .with_convert_type1(true)
+        .with_recompress_bitonal_images(true)
+        .with_collapse_gray_images(true)
+        .with_strip_metadata(true)
+        .with_strip_private_data(true)
+}
+
 /// Optimize an attached PDF via picamatl, returning a (possibly smaller) base64
 /// data URL.
 ///
@@ -322,7 +350,7 @@ async fn save_file_as(
 ///
 /// `strip_accessibility` controls whether the PDF's structure tree (the data
 /// screen readers use to navigate the document semantically) is removed for
-/// additional size reduction. The communication-templates app passes `true`
+/// additional size reduction. Talaria passes `true`
 /// for promotion flyers (visual documents aimed at a sighted retail audience);
 /// this matches the behavior of Ghostscript's `/ebook` and `/screen` presets.
 /// A library consumer of picamatl would default to `false` (accessibility-
@@ -330,9 +358,7 @@ async fn save_file_as(
 ///
 /// `pack_object_streams` controls whether eligible non-stream objects are
 /// packed into PDF 1.5 `ObjStm` streams for additional structural compression.
-/// Default `false`; the communication-templates app leaves this off (post-strip,
-/// only ~1.5 points remain to pack). Exposed for library consumers and future
-/// product tiers that need the extra compression.
+/// Talaria passes `true`.
 #[tauri::command(async)]
 fn picamatl_optimize(
     data_url: String,
@@ -349,9 +375,7 @@ fn picamatl_optimize(
         .decode(b64.as_bytes())
         .map_err(|e| format!("Invalid base64 payload: {e}"))?;
 
-    let options = picamatl::OptimizeOptions::default()
-        .with_strip_accessibility(strip_accessibility)
-        .with_pack_object_streams(pack_object_streams);
+    let options = optimize_options(strip_accessibility, pack_object_streams);
     let optimized = picamatl::optimize_with_options(&bytes, options);
 
     // Reuse the original (already-valid) data URL when nothing was saved.
@@ -651,6 +675,27 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn email_settings_beat_the_defaults_and_keep_the_pages() {
+        let pdf = include_bytes!("../fixtures/sample.pdf");
+        let defaults = picamatl::OptimizeOptions::default()
+            .with_strip_accessibility(true)
+            .with_pack_object_streams(true);
+        let default_len = picamatl::optimize_with_options(pdf, defaults).len();
+        let ours = picamatl::optimize_with_options(pdf, optimize_options(true, true));
+        assert!(ours.len() < default_len, "{} vs {default_len}", ours.len());
+
+        let pages = |bytes: &[u8]| lopdf::Document::load_mem(bytes).unwrap().get_pages().len();
+        assert_eq!(pages(&ours), pages(pdf));
+    }
+
+    #[test]
+    fn email_settings_keep_lettering_sharper_than_photos() {
+        let o = optimize_options(true, true);
+        assert!(o.figure_dpi.unwrap() > o.target_dpi);
+        assert!(o.text_dpi.unwrap() > o.target_dpi);
     }
 
     #[test]
