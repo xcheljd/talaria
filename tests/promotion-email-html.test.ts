@@ -268,18 +268,18 @@ describe('email footer: company name, then shopping center', () => {
     localStorage.setItem(
       'userProfile',
       JSON.stringify({
-        companyName: 'Solstice Optics',
-        storeName: 'Solstice Optics — Summerlin',
-        storeLocation: 'Downtown Summerlin',
+        companyName: 'Fernlight Eyewear',
+        storeName: 'Fernlight Eyewear — Town Center',
+        storeLocation: 'Example Town Center',
       })
     );
     const f = footer(generatePromotionEmailHTML(makeEmailData('')));
-    expect(f).toContain('SOLSTICE OPTICS</h3>');
-    expect(f).toContain('>Downtown Summerlin</p>');
-    expect(f.indexOf('SOLSTICE OPTICS')).toBeLessThan(
-      f.indexOf('Downtown Summerlin')
+    expect(f).toContain('FERNLIGHT EYEWEAR</h3>');
+    expect(f).toContain('>Example Town Center</p>');
+    expect(f.indexOf('FERNLIGHT EYEWEAR')).toBeLessThan(
+      f.indexOf('Example Town Center')
     );
-    expect(f).not.toContain('SUMMERLIN</h3>');
+    expect(f).not.toContain('TOWN CENTER</h3>');
     localStorage.clear();
   });
 
@@ -288,11 +288,11 @@ describe('email footer: company name, then shopping center', () => {
       'userProfile',
       JSON.stringify({
         companyName: 'Acme',
-        storeLocation: 'the Orlando Outlets',
+        storeLocation: 'the Lakeview Outlets',
       })
     );
     expect(footer(generatePromotionEmailHTML(makeEmailData('')))).toContain(
-      '>Orlando Outlets</p>'
+      '>Lakeview Outlets</p>'
     );
     localStorage.setItem(
       'userProfile',

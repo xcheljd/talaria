@@ -18,7 +18,7 @@ This function generates two different signature formats based on the template co
 - **Font**: Century Gothic, sans-serif, 8-9pt
 - **Layout**: Structured with name, title, company info, address, phone, email, and brand links
 - **Styling**: Outlook-compatible with inline CSS styling
-- **Links**: Includes links to brand websites (Lumen, Zenith, Acme, Meridian)
+- **Links**: Includes links to brand websites (Lumen, Quillmere, Acme, Meridian)
 - **ID**: Uses `ms-outlook-mobile-signature` for mobile compatibility
 - **Components**:
   - Name and title with separator bar
@@ -52,7 +52,7 @@ Falls back to hardcoded defaults if profile data unavailable:
 const name = 'Employee Name'
 const title = 'Sales Associate'
 const storeName = 'Acme Store'
-const storeLocation = 'Orlando Premium Outlets'
+const storeLocation = 'Lakeview Outlets'
 const phone = '555-123-4567'
 ```
 

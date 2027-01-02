@@ -1753,7 +1753,7 @@ describe('promotion store', () => {
         howToShopItems: [
           {
             id: 1,
-            text: 'Email store@citizenwatchgroup.com',
+            text: 'Email store@fernlight.example',
             bold: false,
             italic: false,
             underline: false,
@@ -1847,7 +1847,7 @@ describe('promotion store', () => {
         howToShopItems: [
           {
             id: 1,
-            text: 'Email store@citizenwatchgroup.com',
+            text: 'Email store@fernlight.example',
             bold: false,
             italic: false,
             underline: false,

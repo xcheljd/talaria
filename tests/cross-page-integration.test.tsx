@@ -52,14 +52,14 @@ beforeAll(() => {
 // ===== Test Fixtures =====
 
 const MANAGEMENT_PROFILE: UserProfile = {
-  storeName: 'Acme Store - Orlando',
-  storeLocation: 'the Orlando Premium Outlets',
-  storeAddress: '4950 International Dr, Orlando, FL 32819',
-  storePhone: '407-555-1234',
-  storeEmail: 'orlando@acme.com',
+  storeName: 'Acme Store - Lakeview',
+  storeLocation: 'the Lakeview Outlets',
+  storeAddress: '123 Example Street, Anytown, USA 00000',
+  storePhone: '555-555-1234',
+  storeEmail: 'store@acme.example',
   storeHours: 'Mon-Sat: 10AM-8PM, Sun: 11AM-7PM',
   storePlusCode: 'ABC123',
-  storeDirections: 'Entrance E, near Polo Ralph Lauren',
+  storeDirections: 'Entrance E, near the food court',
 };
 
 function resetStore() {
@@ -417,7 +417,7 @@ describe('VAL-CROSS-005: Full promotion workflow end-to-end', () => {
     expect(html).toContain('Limited time!');
     expect(html).toContain('Visit us in-store');
     expect(html).toContain('While supplies last');
-    expect(html).toContain('407-555-1234');
-    expect(html).toContain('orlando@acme.com');
+    expect(html).toContain('555-555-1234');
+    expect(html).toContain('store@acme.example');
   });
 });

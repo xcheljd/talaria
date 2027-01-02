@@ -161,7 +161,7 @@ describe('generateSubjectLines', () => {
           callout: '',
         },
       ],
-      brandKeywords: ['Acme', 'Zenith'],
+      brandKeywords: ['Acme', 'Quillmere'],
     };
     const result = generateSubjectLines(input);
     expect(result.length).toBeGreaterThan(0);
@@ -189,7 +189,7 @@ describe('generateSubjectLines', () => {
       promotionEntries: [
         {
           id: 1,
-          line: 'ZENITH – 50% OFF',
+          line: 'QUILLMERE – 50% OFF',
           collections: '',
           callout: '',
         },
@@ -214,7 +214,8 @@ describe('generateSubjectLines', () => {
     };
     const result = generateSubjectLines(input);
     const hasScarcity = result.some(
-      (s) => s.toLowerCase().includes('limited') || s.toLowerCase().includes('stock')
+      (s) =>
+        s.toLowerCase().includes('limited') || s.toLowerCase().includes('stock')
     );
     expect(hasScarcity).toBe(true);
   });
@@ -232,9 +233,7 @@ describe('generateSubjectLines', () => {
       ],
     };
     const result = generateSubjectLines(input);
-    const hasFinalSale = result.some((s) =>
-      s.toLowerCase().includes('final')
-    );
+    const hasFinalSale = result.some((s) => s.toLowerCase().includes('final'));
     expect(hasFinalSale).toBe(true);
   });
 
@@ -262,16 +261,16 @@ describe('generateSubjectLines', () => {
         },
         {
           id: 2,
-          line: 'ZENITH – 30% OFF',
+          line: 'QUILLMERE – 30% OFF',
           collections: 'Tide',
           callout: '',
         },
       ],
-      brandKeywords: ['Acme', 'Zenith'],
+      brandKeywords: ['Acme', 'Quillmere'],
     };
     const result = generateSubjectLines(input);
     const hasMultiBrand = result.some(
-      (s) => s.includes('Acme') && s.includes('Zenith')
+      (s) => s.includes('Acme') && s.includes('Quillmere')
     );
     expect(hasMultiBrand).toBe(true);
   });
@@ -283,7 +282,8 @@ describe('generateSubjectLines', () => {
         {
           id: 1,
           line: 'ACME – 20% OFF',
-          collections: 'A very long collection name that might make subjects too long',
+          collections:
+            'A very long collection name that might make subjects too long',
           callout: '',
         },
       ],
@@ -350,9 +350,8 @@ describe('generateSubjectLines', () => {
       promoDateRange: '',
       promotionEntries: [],
       newsletterHeading: '',
-      newsletterBody:
-        '<p>Shop Acme, Zenith, and Meridian timepieces.</p>',
-      brandKeywords: ['Acme', 'Zenith', 'Meridian'],
+      newsletterBody: '<p>Shop Acme, Quillmere, and Meridian timepieces.</p>',
+      brandKeywords: ['Acme', 'Quillmere', 'Meridian'],
     };
     const result = generateSubjectLines(input);
     const hasBrand = result.some((s) => s.includes('Acme'));
@@ -385,7 +384,7 @@ describe('generateSubjectLines', () => {
       promotionEntries: [],
       newsletterHeading: 'A Special Day for Him. Join Us',
       newsletterBody:
-        '<p>Celebrate the dads in your life with Acme and Zenith.</p>',
+        '<p>Celebrate the dads in your life with Acme and Quillmere.</p>',
     };
     const result = generateSubjectLines(input);
     const hasFathersDay = result.some((s) =>

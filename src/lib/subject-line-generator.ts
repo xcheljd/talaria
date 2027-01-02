@@ -142,7 +142,7 @@ function getSeasonAndOccasions(referenceDate?: Date): SeasonOccasions {
 
 /**
  * One discount entry read the way the store writes it:
- *   Promotion Line  = brand + discount  ("CITIZEN - 50% OFF")
+ *   Promotion Line  = brand + discount  ("FERNLIGHT - 50% OFF")
  *   Collections     = the select collections in that offer
  *   Special Callout = a highlight for those collections ("Final Sale")
  * A brand can have several offers at different percentages.
@@ -169,7 +169,7 @@ function mentions(text: string, word: string): boolean {
   ).test(text);
 }
 
-/** "CITIZEN" -> "Citizen", "TAG HEUER" -> "Tag Heuer" (keeps mixed case). */
+/** "FERNLIGHT" -> "Fernlight", "BAY HOLLOW" -> "Bay Hollow" (keeps mixed case). */
 function tidyBrand(raw: string): string {
   const t = raw.trim();
   if (t !== t.toUpperCase()) return t;
@@ -243,7 +243,7 @@ export function parseOffers(
     );
 }
 
-/** "Duality", "Duality & Octava", "Duality, Octava & Phantom" */
+/** "Juniper", "Juniper & Cascade", "Juniper, Cascade & Sable" */
 function joinNames(names: string[]): string {
   if (names.length <= 1) return names[0] ?? '';
   return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
@@ -344,7 +344,7 @@ function nearDuplicate(a: string, b: string): boolean {
   return inter / (A.size + B.size - inter) >= 0.7;
 }
 
-/** Display name for a theme hit: "Citizen Promaster Ecozilla", "Duality & Octava". */
+/** Display name for a theme hit: "Fernlight Deepline Tidewater", "Juniper & Cascade". */
 function themeNames(hit: ThemeHit): string {
   const colls = hit.collections.slice(0, 2);
   if (hit.brands.length === 1 && colls.length > 0) {

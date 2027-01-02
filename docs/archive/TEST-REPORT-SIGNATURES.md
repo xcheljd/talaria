@@ -15,7 +15,7 @@ Comprehensive testing of template signatures after EML file creation has been co
 - ✓ **NEW**: EML files match example.eml format exactly (fonts, sizes, structure)
 - ✓ **NEW**: Signatures use Century Gothic 9pt name line, 8pt details
 - ✓ **NEW**: HTML wrapper uses Aptos 12pt body text (example.eml standard)
-- ✓ **NEW**: All brand links present (Accutron, Lumen, Zenith, Acme, Meridian)
+- ✓ **NEW**: All brand links present (Fernlight, Lumen, Quillmere, Acme, Meridian)
 
 ---
 
@@ -52,7 +52,7 @@ Comprehensive testing of template signatures after EML file creation has been co
 
 2. **HTML Signature Generation** (7 tests)
    - Outlook-compatible formatting with CSS styling
-   - Brand links (Lumen, Zenith, Acme, Meridian)
+   - Brand links (Lumen, Quillmere, Acme, Meridian)
    - Professional layout verification
 
 3. **Plain Text Template Integration** (3 tests)
@@ -179,7 +179,7 @@ Acme Inc. - Downtown Store
 Downtown, USA 12345
 Tel/SMS: (555) 123-4567
 Email: john.smith@company.com
-Lumen | Zenith | Acme | Meridian
+Lumen | Quillmere | Acme | Meridian
 
 Please consider the environment before printing this e-mail
 ```
@@ -339,7 +339,7 @@ Please consider the environment before printing this e-mail
    - Proper <html>, <head>, <meta>, <body> tags
    - Aptos 12pt body text (example.eml standard)
    - multipart/alternative MIME type (not multipart/mixed)
-4. **Brand Links**: All 5 brands included (Accutron, Lumen, Zenith, Acme, Meridian)
+4. **Brand Links**: All 5 brands included (Fernlight, Lumen, Quillmere, Acme, Meridian)
 5. **Encoding**: Proper quoted-printable encoding with soft line breaks
 
 ### Conclusion
