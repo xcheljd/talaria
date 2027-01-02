@@ -5,8 +5,8 @@
  * A theme only fires when one of its phrases actually appears in the
  * newsletter heading or body, and not in a negated form ("no new arrivals
  * this month"). Names attached to a theme come only from the SAME sentence as
- * the phrase, so "Introducing the Citizen Promaster Ecozilla" can name the
- * Ecozilla, but a brand mentioned elsewhere in the email cannot be credited
+ * the phrase, so "Introducing the Fernlight Deepline Tidewater" can name the
+ * Tidewater, but a brand mentioned elsewhere in the email cannot be credited
  * as new. Pure functions, no React or DOM.
  */
 

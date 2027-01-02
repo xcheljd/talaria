@@ -100,7 +100,7 @@ getEmployeeSignature() pulls from:
 2. userProfile.jobTitle OR 'Sales Associate'
 3. userProfile.companyEmail OR ''
 4. userProfile.storeName OR 'Acme Store'
-5. userProfile.storeLocation OR 'Orlando Premium Outlets'
+5. userProfile.storeLocation OR 'Lakeview Outlets'
 6. userProfile.storeAddress OR ''
 7. userProfile.storePhone OR '555-123-4567'
 ```

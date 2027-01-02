@@ -21,13 +21,13 @@ Updated template signatures and EML file generation to match the professional fo
 - Email formatted as hyperlink: `Email: prefix<a href="mailto:...">@domain.com</a>`
 - Store line format: `Acme Store - StoreName` (using dash separator)
 - Name/title separator: `Name │ Title` (pipe character)
-- Brand links: 4 brands (Lumen, Zenith, Acme, Meridian)
-- Brand link order: Lumen | Zenith | Acme | Meridian
+- Brand links: 4 brands (Lumen, Quillmere, Acme, Meridian)
+- Brand link order: Lumen | Quillmere | Acme | Meridian
 
 #### Brand Links (URLs):
 ```
 - Lumen: https://lumen.example.com/
-- Zenith: https://zenith.example.com/
+- Quillmere: https://quillmere.example.com/
 - Acme: https://acme.example.com/
 - Meridian: https://meridian.example.com/
 ```

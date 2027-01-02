@@ -51,7 +51,7 @@ export function BrandSettingsSection({ form }: BrandSettingsSectionProps) {
             <FormLabel>Brand keywords</FormLabel>
             <FormControl>
               <ClearableInput
-                placeholder="Acme, Zenith, Meridian"
+                placeholder="Acme, Quillmere, Meridian"
                 value={field.value}
                 onChange={field.onChange}
                 onBlur={field.onBlur}

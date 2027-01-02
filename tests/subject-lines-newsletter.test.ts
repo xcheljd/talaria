@@ -33,11 +33,11 @@ const entry = (
 const BASE: SubjectLineInput = {
   promoDateRange: 'November 5 - 14',
   promotionEntries: [
-    entry(1, 'CITIZEN - 50% OFF', 'Armor Ti, Atomic, Axiom'),
-    entry(2, 'BULOVA - 80% OFF', 'Duality, Octava, Phantom', 'Final Sale'),
+    entry(1, 'FERNLIGHT - 50% OFF', 'Ironbark, Beacon, Tangent'),
+    entry(2, 'QUILLMERE - 80% OFF', 'Juniper, Cascade, Sable', 'Final Sale'),
   ],
-  brandKeywords: ['Citizen', 'Bulova'],
-  collectionKeywords: ['Promaster Ecozilla', 'Lunar Pilot'],
+  brandKeywords: ['Fernlight', 'Quillmere'],
+  collectionKeywords: ['Deepline Tidewater', 'Night Signal'],
   productNoun: 'watch',
   productNounPlural: 'watches',
 };
@@ -48,19 +48,20 @@ const withBody = (body: string, extra: Partial<SubjectLineInput> = {}) =>
 describe('newsletter themes', () => {
   it('names a new arrival from the sentence that announces it', () => {
     const result = withBody(
-      '<p>Introducing the Citizen Promaster Ecozilla, just landed in store.</p>'
+      '<p>Introducing the Fernlight Deepline Tidewater, just landed in store.</p>'
     );
-    expect(result).toContain('Just In: Citizen Promaster Ecozilla');
-    expect(result).toContain('New Arrivals: Citizen Promaster Ecozilla');
+    expect(result).toContain('Just In: Fernlight Deepline Tidewater');
+    expect(result).toContain('New Arrivals: Fernlight Deepline Tidewater');
   });
 
   it('never credits names from another sentence as new', () => {
     const result = withBody(
-      '<p>New arrivals hit the floor this week.</p><p>Our Bulova Lunar Pilot stays a favorite.</p>'
+      '<p>New arrivals hit the floor this week.</p><p>Our Quillmere Night Signal stays a favorite.</p>'
     );
     expect(
       result.some(
-        (s) => /New Arrivals:|Just In:/.test(s) && /Lunar Pilot|Bulova/.test(s)
+        (s) =>
+          /New Arrivals:|Just In:/.test(s) && /Night Signal|Quillmere/.test(s)
       )
     ).toBe(false);
     expect(result).toContain('Just In: New Watches');
@@ -69,7 +70,7 @@ describe('newsletter themes', () => {
 
   it('skips negated phrases', () => {
     const result = withBody(
-      '<p>No new arrivals this month, but every Citizen is on sale.</p>'
+      '<p>No new arrivals this month, but every Fernlight is on sale.</p>'
     );
     expect(
       result.some((s) => /New Arrivals|Just In|Now In Store/.test(s))
@@ -78,13 +79,13 @@ describe('newsletter themes', () => {
 
   it('covers back in stock, limited, events and gifts', () => {
     const result = withBody(
-      '<p>The Bulova Lunar Pilot is back in stock.</p>' +
-        '<p>A limited edition Promaster Ecozilla.</p>' +
+      '<p>The Quillmere Night Signal is back in stock.</p>' +
+        '<p>A limited edition Deepline Tidewater.</p>' +
         '<p>Join us Saturday for our trunk show.</p>' +
         '<p>Gift-ready picks for him.</p>'
     );
-    expect(result).toContain('Back in Stock: Bulova Lunar Pilot');
-    expect(result).toContain('Limited Edition: Promaster Ecozilla');
+    expect(result).toContain('Back in Stock: Quillmere Night Signal');
+    expect(result).toContain('Limited Edition: Deepline Tidewater');
     expect(result).toContain("You're Invited: In-Store Trunk Show");
     expect(result).toContain("Watch Gifts They'll Love");
   });
@@ -99,19 +100,19 @@ describe('newsletter themes', () => {
   });
 
   it('honors extra phrases from the profile', () => {
-    const plain = withBody('<p>Fresh drop: the Lunar Pilot.</p>');
+    const plain = withBody('<p>Fresh drop: the Night Signal.</p>');
     expect(plain.some((s) => /Just In/.test(s))).toBe(false);
-    const custom = withBody('<p>Fresh drop: the Lunar Pilot.</p>', {
+    const custom = withBody('<p>Fresh drop: the Night Signal.</p>', {
       themePhrases: { newArrivals: ['fresh drop'] },
     });
-    expect(custom).toContain('Just In: Lunar Pilot');
+    expect(custom).toContain('Just In: Night Signal');
   });
 
   it('ranks a named theme line above generic filler and in the top five', () => {
     const result = withBody(
-      '<p>Introducing the Citizen Promaster Ecozilla.</p>'
+      '<p>Introducing the Fernlight Deepline Tidewater.</p>'
     );
-    const i = result.indexOf('Just In: Citizen Promaster Ecozilla');
+    const i = result.indexOf('Just In: Fernlight Deepline Tidewater');
     expect(i).toBeGreaterThanOrEqual(0);
     expect(i).toBeLessThan(5);
     expect(i).toBeLessThan(result.indexOf('Elevate Your Style'));
@@ -148,10 +149,10 @@ describe('heading + offer', () => {
   it("uses only a named brand's own discount", () => {
     const result = generateSubjectLines({
       ...BASE,
-      newsletterHeading: 'Citizen Week',
+      newsletterHeading: 'Fernlight Week',
     });
-    expect(result).toContain('Citizen Week: 50% OFF');
-    expect(result.some((s) => /Citizen Week.*80%/.test(s))).toBe(false);
+    expect(result).toContain('Fernlight Week: 50% OFF');
+    expect(result.some((s) => /Fernlight Week.*80%/.test(s))).toBe(false);
   });
 
   it('never takes a percentage from the newsletter prose', () => {
@@ -167,7 +168,7 @@ describe('heading + offer', () => {
 
 describe('generatePreheaders', () => {
   const body =
-    '<p>Introducing the Citizen Promaster Ecozilla.</p><p>Visit us this weekend.</p>';
+    '<p>Introducing the Fernlight Deepline Tidewater.</p><p>Visit us this weekend.</p>';
 
   it("leads with the newsletter's own first sentence", () => {
     const result = generatePreheaders({
@@ -175,9 +176,9 @@ describe('generatePreheaders', () => {
       newsletterBody: body,
       subject: 'Holiday Preview',
     });
-    expect(result[0]).toBe('Introducing the Citizen Promaster Ecozilla.');
+    expect(result[0]).toBe('Introducing the Fernlight Deepline Tidewater.');
     expect(result).toContain(
-      'Introducing the Citizen Promaster Ecozilla. Visit us this weekend.'
+      'Introducing the Fernlight Deepline Tidewater. Visit us this weekend.'
     );
   });
 
@@ -185,7 +186,7 @@ describe('generatePreheaders', () => {
     const result = generatePreheaders({
       ...BASE,
       newsletterBody: body,
-      subject: 'Introducing the Citizen Promaster Ecozilla',
+      subject: 'Introducing the Fernlight Deepline Tidewater',
     });
     expect(result.some((s) => s.startsWith('Introducing'))).toBe(false);
   });

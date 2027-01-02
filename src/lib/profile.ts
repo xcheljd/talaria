@@ -22,7 +22,7 @@ export interface UserProfile {
   productNoun?: string;
   /** Plural product noun (e.g. "watches"). Default "products". */
   productNounPlural?: string;
-  /** Brand names featured in generated subject lines (e.g. "Acme", "Zenith"). */
+  /** Brand names featured in generated subject lines (e.g. "Acme", "Quillmere"). */
   brandKeywords?: string[];
   /** Collection names featured in generated subject lines (e.g. "Aria", "Volt"). */
   collectionKeywords?: string[];

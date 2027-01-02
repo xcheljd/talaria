@@ -146,20 +146,20 @@ describe('validatePlusCode', () => {
   });
 
   it('returns valid for short plus code format', () => {
-    const result = validatePlusCode('QXGV+2H');
+    const result = validatePlusCode('ABCD+12');
     expect(result.isValid).toBe(true);
-    expect(result.formatted).toBe('QXGV+2H');
+    expect(result.formatted).toBe('ABCD+12');
   });
 
   it('uppercases the plus code', () => {
-    const result = validatePlusCode('qxgv+2h');
+    const result = validatePlusCode('abcd+12');
     expect(result.isValid).toBe(true);
-    expect(result.formatted).toBe('QXGV+2H');
+    expect(result.formatted).toBe('ABCD+12');
   });
 
   it('returns invalid for full plus code (8+3 chars)', () => {
-    // Full format like 849VQXGV+2H has 8 chars before +, regex only allows 2-4
-    const result = validatePlusCode('849VQXGV+2H');
+    // Full format like 1234ABCD+12 has 8 chars before +, regex only allows 2-4
+    const result = validatePlusCode('1234ABCD+12');
     expect(result.isValid).toBe(false);
     expect(result.error).toContain('Invalid Plus Code format');
   });
@@ -184,7 +184,7 @@ describe('profileFormSchema', () => {
     storeName: 'Acme Downtown',
     storeLocation: 'the Downtown Shopping Center',
     storeAddress: '123 Main St',
-    storePlusCode: 'QXGV+2H',
+    storePlusCode: 'ABCD+12',
     storePhone: '5551234567',
     storeEmail: 'store@acme.com',
     storeHours: 'Mon–Sat: 10AM–8PM | Sun: 10AM–7PM',

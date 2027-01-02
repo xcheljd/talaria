@@ -665,7 +665,7 @@ Enhance EML/EMLTPL file generation to include:
 ### Target Outcome
 - Multipart/alternative EML with both text and HTML
 - HTML signature with Century Gothic font
-- Clickable brand links (Lumen, Zenith, Acme, Meridian)
+- Clickable brand links (Lumen, Quillmere, Acme, Meridian)
 - Clickable Google Maps Plus Code link
 - RFC 2045/2046 compliant
 
@@ -724,7 +724,7 @@ Acme Inc. - ${storeName}
 ${address ? address.replace(/\n/g, '\n') : ''}
 Tel/SMS: ${phone}
 
-Lumen | Zenith | Acme | Meridian
+Lumen | Quillmere | Acme | Meridian
 
 Please consider the environment before printing this e-mail`;
 }
@@ -792,7 +792,7 @@ function getEmployeeSignature(format = 'text') {
     </p>
     <p style="margin: 4px 0; padding: 0; font-size: 8pt;">
         <a href="https://lumen.example.com/" style="color: #0000ee; text-decoration: underline; font-size: 8pt;">Lumen</a> |
-        <a href="https://zenith.example.com/" style="color: #0000ee; text-decoration: underline; font-size: 8pt;">Zenith</a> |
+        <a href="https://quillmere.example.com/" style="color: #0000ee; text-decoration: underline; font-size: 8pt;">Quillmere</a> |
         <a href="https://acme.example.com/" style="color: #0000ee; text-decoration: underline; font-size: 8pt;">Acme</a> |
         <a href="https://meridian.example.com/" style="color: #0000ee; text-decoration: underline; font-size: 8pt;">Meridian</a>
     </p>
@@ -809,7 +809,7 @@ Acme Inc. - ${storeName}
 ${address ? address.replace(/\n/g, '\n') : ''}
 Tel/SMS: ${phone}
 
-Lumen | Zenith | Acme | Meridian
+Lumen | Quillmere | Acme | Meridian
 
 Please consider the environment before printing this e-mail`;
 }
@@ -1056,7 +1056,7 @@ userProfile = {
 };
 ```
 
-**Plus Code Format**: `8FWH+QQ` (8 characters + 2 local)
+**Plus Code Format**: `ABCD+12` (8 characters + 2 local)
 
 ---
 
@@ -1070,7 +1070,7 @@ test('getEmployeeSignature("html") returns HTML', () => {
     const sig = getEmployeeSignature('html');
     expect(sig).toContain('<div');
     expect(sig).toContain('</div>');
-    expect(sig).toContain('href="https://zenith.example.com/"');
+    expect(sig).toContain('href="https://quillmere.example.com/"');
 });
 
 // Test text-to-HTML conversion
@@ -2225,16 +2225,16 @@ eml += `Content-Type: multipart/mixed; boundary="${boundary}"\r\n`;
 ### Official Brand Websites
 
 - **Lumen**: https://lumen.example.com/
-- **Zenith**: https://zenith.example.com/
+- **Quillmere**: https://quillmere.example.com/
 - **Acme**: https://acme.example.com/
 - **Meridian**: https://meridian.example.com/
 
 ### Google Maps Plus Codes
 
 - **Documentation**: https://maps.google.com/pluscodes/
-- **Format**: 8-character code + 2-character local (e.g., `8FWH+QQ`)
+- **Format**: 8-character code + 2-character local (e.g., `ABCD+12`)
 - **URL Pattern**: `https://maps.google.com/?q=[PLUS_CODE]`
-- **Example**: `https://maps.google.com/?q=8FWH%2BQQ+Orlando`
+- **Example**: `https://maps.google.com/?q=ABCD%2B12+Anytown`
 
 ---
 

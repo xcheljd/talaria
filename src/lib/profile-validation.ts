@@ -97,7 +97,7 @@ export function validatePlusCode(plusCode: string): {
     isValid: plusCodeRegex.test(trimmed),
     formatted: trimmed,
     error: !plusCodeRegex.test(trimmed)
-      ? 'Invalid Plus Code format (e.g., QXGV+2H)'
+      ? 'Invalid Plus Code format (e.g., ABCD+12)'
       : null,
   };
 }
@@ -141,7 +141,7 @@ const plusCodeSchema = z.string().refine(
     if (!val || val.trim() === '') return true;
     return /^[A-Z0-9]{2,4}\+[A-Z0-9]{2,3}$/i.test(val.trim());
   },
-  { message: 'Invalid Plus Code format (e.g., QXGV+2H)' }
+  { message: 'Invalid Plus Code format (e.g., ABCD+12)' }
 );
 
 /**

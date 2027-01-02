@@ -10,22 +10,22 @@ describe('migrateBrandLinks', () => {
   it('moves link names into brandKeywords and drops the links', () => {
     const out = migrateBrandLinks({
       storeName: 'Acme',
-      brandKeywords: ['Zenith'],
+      brandKeywords: ['Quillmere'],
       brandLinks: [
         { name: 'Meridian', url: 'https://meridian.example.com' },
-        { name: 'zenith', url: 'https://zenith.example.com' },
+        { name: 'quillmere', url: 'https://quillmere.example.com' },
         { name: '  ', url: 'https://blank.example.com' },
       ],
     });
     expect(out).toEqual({
       storeName: 'Acme',
-      brandKeywords: ['Zenith', 'Meridian'],
+      brandKeywords: ['Quillmere', 'Meridian'],
     });
     expect('brandLinks' in out).toBe(false);
   });
 
   it('leaves profiles without brand links untouched', () => {
-    const p = { storeName: 'Acme', brandKeywords: ['Zenith'] };
+    const p = { storeName: 'Acme', brandKeywords: ['Quillmere'] };
     expect(migrateBrandLinks(p)).toBe(p);
   });
 

@@ -55,8 +55,8 @@ describe('profile', () => {
 
   describe('getStoreLocation', () => {
     it('returns stored location', () => {
-      saveUserProfile({ storeLocation: 'the North Premium Outlets' });
-      expect(getStoreLocation()).toBe('the North Premium Outlets');
+      saveUserProfile({ storeLocation: 'the North Outlets' });
+      expect(getStoreLocation()).toBe('the North Outlets');
     });
 
     it('returns empty string when no profile', () => {

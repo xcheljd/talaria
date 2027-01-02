@@ -21,28 +21,28 @@ const entry = (
   callout = ''
 ): PromotionEntry => ({ id, line, collections, callout });
 
-// Shaped like a real outlet email (Citizen/Bulova tiers, Final Sale on one)
+// Shaped like a real outlet email (Fernlight/Quillmere tiers, Final Sale on one)
 const OUTLET: SubjectLineInput = {
   promoDateRange: 'November 5 - 14',
   promotionEntries: [
     entry(
       1,
-      'CITIZEN - 50% OFF',
-      'Armor Ti, Atomic, Axiom, Crystal, Endicott, Garrison, Promaster Fugu'
+      'FERNLIGHT - 50% OFF',
+      'Ironbark, Beacon, Tangent, Crystal, Larkspur, Stonebridge, Deepline Reef'
     ),
     entry(
       2,
-      'CITIZEN- 60% OFF',
-      'Axiom, Crystal, Garrison, Promaster Ecozilla, Promaster Fugu'
+      'FERNLIGHT- 60% OFF',
+      'Tangent, Crystal, Stonebridge, Deepline Tidewater, Deepline Reef'
     ),
     entry(
       3,
-      'BULOVA - 40% OFF',
-      'Archive 150th Anniversary, Marine Star, Lunar Pilot, Regatta'
+      'QUILLMERE - 40% OFF',
+      'Heritage 90th Anniversary, Harbor Line, Night Signal, Spinnaker'
     ),
-    entry(4, 'BULOVA - 80% OFF', 'Duality, Octava, Phantom', 'Final Sale'),
+    entry(4, 'QUILLMERE - 80% OFF', 'Juniper, Cascade, Sable', 'Final Sale'),
   ],
-  brandKeywords: ['Citizen', 'Bulova'],
+  brandKeywords: ['Fernlight', 'Quillmere'],
   productNoun: 'watch',
   productNounPlural: 'watches',
 };
@@ -107,26 +107,26 @@ function isHonest(subject: string, offers: Offer[]): boolean {
 describe('parseOffers', () => {
   it('reads brand, percent, collections and callout per entry', () => {
     const offers = offersOf(OUTLET);
-    expect(offers[0]).toMatchObject({ brand: 'Citizen', pct: 50 });
-    expect(offers[1]).toMatchObject({ brand: 'Citizen', pct: 60 }); // "CITIZEN- 60%"
+    expect(offers[0]).toMatchObject({ brand: 'Fernlight', pct: 50 });
+    expect(offers[1]).toMatchObject({ brand: 'Fernlight', pct: 60 }); // "FERNLIGHT- 60%"
     expect(offers[3]).toMatchObject({
-      brand: 'Bulova',
+      brand: 'Quillmere',
       pct: 80,
-      collections: ['Duality', 'Octava', 'Phantom'],
+      collections: ['Juniper', 'Cascade', 'Sable'],
       callout: 'Final Sale',
     });
   });
 
   it('takes the brand from the line even without profile keywords', () => {
     const [o] = parseOffers(
-      [entry(1, 'TAG HEUER – 30% OFF', 'Carrera')],
+      [entry(1, 'BAY HOLLOW – 30% OFF', 'Vista')],
       [],
       []
     );
     expect(o).toMatchObject({
-      brand: 'Tag Heuer',
+      brand: 'Bay Hollow',
       pct: 30,
-      collections: ['Carrera'],
+      collections: ['Vista'],
     });
   });
 
@@ -175,14 +175,14 @@ describe('generateSubjectLines — per-offer honesty', () => {
 
   it('pairs collections with their own offer, not the email maximum', () => {
     const result = generateSubjectLines(OUTLET);
-    expect(result).toContain('Bulova Duality, Octava & Phantom – 80% OFF');
-    expect(result.some((s) => /Armor Ti.*80%/.test(s))).toBe(false);
-    expect(result).toContain('Citizen: Up to 60% OFF');
+    expect(result).toContain('Quillmere Juniper, Cascade & Sable – 80% OFF');
+    expect(result.some((s) => /Ironbark.*80%/.test(s))).toBe(false);
+    expect(result).toContain('Fernlight: Up to 60% OFF');
   });
 
   it('ties Final Sale to the offer that carries it', () => {
     expect(generateSubjectLines(OUTLET)).toContain(
-      'Final Sale: Bulova at 80% OFF'
+      'Final Sale: Quillmere at 80% OFF'
     );
     expect(generateSubjectLines(SUNGLASSES)).toContain(
       'Final Sale: Vellamy at 25% OFF'
@@ -231,8 +231,8 @@ describe('generateSubjectLines — wording and ranking', () => {
   it('gives the top five different angles', () => {
     const top = generateSubjectLines(OUTLET).slice(0, 5);
     // at most two of the top five lead with the same brand
-    const citizenFirst = top.filter((s) => s.startsWith('Citizen')).length;
-    expect(citizenFirst).toBeLessThanOrEqual(2);
+    const fernlightFirst = top.filter((s) => s.startsWith('Fernlight')).length;
+    expect(fernlightFirst).toBeLessThanOrEqual(2);
   });
 
   it('offers a season line even without a discount', () => {

@@ -141,16 +141,16 @@ describe('ProfileSettingsPage', () => {
 
   it('pre-fills form with saved profile data', () => {
     renderPage({
-      storeLocation: 'the Orlando Premium Outlets',
+      storeLocation: 'the Lakeview Outlets',
       storePhone: '555-123-4567',
-      storeEmail: 'orlando@example.com',
+      storeEmail: 'store@example.com',
       storeHours: 'Mon-Sat: 10AM-8PM | Sun: 10AM-7PM',
     });
 
     const centerInput = screen.getByPlaceholderText(
       /Downtown Shopping Center/i
     ) as HTMLInputElement;
-    expect(centerInput.value).toBe('the Orlando Premium Outlets');
+    expect(centerInput.value).toBe('the Lakeview Outlets');
   });
 
   // Save

@@ -125,7 +125,7 @@ export function StoreInfoFields({ form }: StoreInfoFieldsProps) {
             <FormLabel>Google Plus Code (optional)</FormLabel>
             <FormControl>
               <ClearableInput
-                placeholder="QXGV+2H"
+                placeholder="ABCD+12"
                 value={field.value}
                 onChange={field.onChange}
                 onBlur={field.onBlur}
